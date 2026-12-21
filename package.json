@@ -1,0 +1,22 @@
+{
+  "name": "naruts-velo-nitgayes",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "license": "ISC",
+  "description": "נרוץ ולא נתגייס — 3D endless runner",
+  "dependencies": {
+    "@fontsource/frank-ruhl-libre": "^5.3.1",
+    "@fontsource/rubik": "^5.3.1",
+    "@fontsource/secular-one": "^5.3.1",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "vite": "^5.4.11"
+  },
+  "private": true,
+  "type": "module"
+}
