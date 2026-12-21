@@ -28,11 +28,23 @@ export class AudioSys {
     }
   }
   unlock() {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* unsupported */ }
+    if (!this.silentEl) {
+      // iOS mutes WebAudio under the ringer switch unless an <audio> element is playing
+      const sr = 8000, n = sr / 2, buf = new ArrayBuffer(44 + n), dv = new DataView(buf);
+      const w = (o, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
+      w(0, 'RIFF'); dv.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+      dv.setUint32(24, sr, true); dv.setUint32(28, sr, true); dv.setUint16(32, 1, true); dv.setUint16(34, 8, true); w(36, 'data'); dv.setUint32(40, n, true);
+      new Uint8Array(buf, 44).fill(128);
+      const el = document.createElement('audio'); el.src = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+      el.loop = true; el.setAttribute('playsinline', ''); el.preload = 'auto'; this.silentEl = el;
+    }
+    if (this.silentEl.paused) this.silentEl.play().catch(() => {});
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
       this.ctx = new AC();
       const c = this.ctx;
-      this.master = c.createGain(); this.master.gain.value = 0.8;
+      this.master = c.createGain(); this.master.gain.value = 1.0;
       const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
       this.master.connect(comp); comp.connect(c.destination);
       this.musicBus = c.createGain(); this.musicBus.gain.value = this.s.music ? 0.32 : 0; this.musicBus.connect(this.master);
@@ -46,7 +58,8 @@ export class AudioSys {
       this.verb.buffer = ir; const vg = c.createGain(); vg.gain.value = 0.22; this.verb.connect(vg); vg.connect(this.musicBus);
       this.startAmbience();
     }
-    if (this.ctx.state === 'suspended') this.ctx.resume();
+    if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+    this.onEnter();
   }
   apply() {
     if (!this.ctx) return;

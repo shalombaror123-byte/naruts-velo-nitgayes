@@ -92,6 +92,8 @@ window.addEventListener('keydown', (e) => {
   if (game.state === 'menu' && document.querySelector('.screen.shop')) { if (e.code === 'ArrowLeft') ui.shopGo(1); }
 });
 let sw = null;
+for (const ev of ['touchend', 'click', 'keydown']) window.addEventListener(ev, () => audio.unlock(), { capture: true, passive: true });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && audio.ctx) audio.unlock(); });
 window.addEventListener('pointerdown', (e) => { if (e.target.closest('button, .scroll, .card')) return; sw = { x: e.clientX, y: e.clientY, id: e.pointerId, t: performance.now() }; audio.unlock(); });
 window.addEventListener('pointermove', (e) => {
   if (!sw || e.pointerId !== sw.id) return;
