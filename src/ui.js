@@ -89,7 +89,7 @@ export class UI {
       ),
     );
     this.set('screen', el);
-    this.a.menuView('menu');
+    this.a.preview(save.selected); this.a.menuView('menu');
   }
 
   /* ---------- shop ---------- */
@@ -110,7 +110,7 @@ export class UI {
           if (!canAfford(c.price)) return;
           for (const [k, v] of Object.entries(c.price)) save.wallet[k] -= v;
           save.owned.push(c.id); save.selected = c.id; persist(); this.a.purchase(); this.toast('נפתחה דמות חדשה: ' + c.name, 'good');
-          el.querySelector('.hdr').replaceWith(this.header('חנות דמויות', () => this.menu())); render();
+          el.querySelector('.hdr').replaceWith(this.header('חנות דמויות', () => { this.a.preview(save.selected); this.menu(); })); render();
         } }, ok ? 'קנה ובחר' : 'אין מספיק ספרים');
       }
       panel.replaceChildren(
