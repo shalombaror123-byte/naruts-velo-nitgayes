@@ -98,7 +98,7 @@ function buildHat(head, look) {
     case 'hasidic': {
       add(g, new THREE.LatheGeometry([new THREE.Vector2(0, 0.17), new THREE.Vector2(0.06, 0.166), new THREE.Vector2(0.1, 0.135), new THREE.Vector2(0.112, 0.06), new THREE.Vector2(0.114, 0)], 28), hm);
       add(g, G.cyl(0.115, 0.116, 0.03, 28, true), band, 0, 0.016, 0);
-      add(g, brim(0.21, 0.008), hm);
+      add(g, brim(look.hatBrim || 0.21, 0.008), hm);
       break;
     }
     case 'shtreimel': {
@@ -174,6 +174,11 @@ function buildHead(neck, look) {
   const jaw = (r = 0.1) => new THREE.SphereGeometry(r, 22, 12, 0, Math.PI, Math.PI * 0.57, Math.PI * 0.4);
   if (look.beard === 'stubble') {
     add(head, jaw(0.098), M(new THREE.Color(look.skin).lerp(new THREE.Color(look.beardColor), 0.35).getStyle(), 0.9), 0, 0.104, 0.002, 0.92, 1.06, 1.0);
+  } else if (look.beard === 'young') {
+    const yb = M(new THREE.Color(look.skin).lerp(new THREE.Color(look.beardColor), 0.7).getStyle(), 0.95);
+    add(head, jaw(0.099), yb, 0, 0.104, 0.002, 0.93, 1.07, 1.01);
+    add(head, G.sphere(0.03, 12, 10), yb, 0, 0.03, 0.062, 1.35, 0.9, 0.75);
+    for (const s of [-1, 1]) add(head, G.cap(0.008, 0.05, 6), yb, s * 0.09, 0.095, 0.025);
   } else if (look.beard === 'trim' || look.beard === 'short') {
     add(head, jaw(0.101), bm, 0, 0.104, 0.002, 0.93, 1.08, 1.02);
     add(head, G.sphere(0.045, 12, 10), bm, 0, 0.035, 0.06, 1.1, look.beard === 'short' ? 1.1 : 0.8, 0.8);

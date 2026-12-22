@@ -13,7 +13,7 @@ export const CHARACTERS = [
   {
     id: 'bochur', name: 'בחור ישיבה', en: 'Yeshiva Bochur', price: null,
     desc: 'הבחור שלנו. היה באמצע סוגיא כשהכל התחיל.',
-    look: { skin: '#f0c6a2', hair: '#2b1b10', beard: 'none', beardColor: '#2b1b10', peyot: 'tucked', hat: 'fedora', hatColor: '#121212', shirt: '#f6f6f2', jacket: 'none', pants: '#151515', tzitzit: true, glasses: false, eyes: '#3a2414', brow: 1, nose: 1, height: 1, build: 1, age: 0 },
+    look: { skin: '#f2cdb0', hair: '#3a2414', beard: 'young', beardColor: '#4a2e18', peyot: 'curly', peyotLen: 0.34, hat: 'hasidic', hatBrim: 0.23, hatColor: '#0c0c0c', shirt: '#f8f8f4', jacket: 'rekel', jacketColor: '#0e0e10', coatLen: 0.6, pants: '#121212', tzitzit: false, glasses: true, glassesColor: '#3a3a3a', eyes: '#3a2414', brow: 0.95, nose: 1.05, height: 1.03, build: 0.9, age: 0 },
     run: { stride: 1, lean: 0.2, bounce: 0.07, arms: 1, style: 'normal' }, idle: 'shuckel',
   },
   {
