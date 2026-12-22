@@ -1,11 +1,16 @@
 import * as THREE from 'three';
 import { P, bake, boxUV, mesh, box, rng, pick } from './utils.js';
 import * as T from './textures.js';
+import { IMG, imgTex } from './assets.js';
 
 /* Buildings: local front face at x=0 facing +X, body extends to -X. Centered on z. */
 const matCache = new Map();
+function nrm(key, rx, ry, k = 1) {
+  const t = imgTex(key, { repeat: true, color: false }); if (!t) return {};
+  t.repeat.set(rx, ry); return { normalMap: t, normalScale: new THREE.Vector2(k, k) };
+}
 function TM(key, make) { if (!matCache.has(key)) matCache.set(key, make()); return matCache.get(key); }
-const sideMat = (city) => TM('side' + city, () => new THREE.MeshStandardMaterial({ map: T.sideWallTex(city), roughness: 0.9 }));
+const sideMat = (city) => TM('side' + city, () => new THREE.MeshStandardMaterial({ map: T.sideWallTex(city), roughness: 0.9, ...nrm(city === 'jerusalem' ? 'stone_n' : 'plaster_n', 2, 2, 0.6) }));
 const roofMat = () => TM('roof', () => new THREE.MeshStandardMaterial({ map: T.roofTex(), roughness: 0.95 }));
 const signMat = (city) => TM('signs' + city, () => new THREE.MeshStandardMaterial({ map: T.signAtlas(city), roughness: 0.45, emissive: '#ffffff', emissiveMap: T.signAtlas(city), emissiveIntensity: 0.12 }));
 const solarMat = () => TM('solar', () => new THREE.MeshStandardMaterial({ color: '#1c2a44', roughness: 0.15, metalness: 0.7 }));
@@ -60,7 +65,7 @@ export function bneiBrakBuilding(seed, W) {
   const bodyGeo = boxUV(new THREE.BoxGeometry(D, H, W), D, H, W, 6, 6);
   mesh(bodyGeo, sideMat('bneiBrak'), -D / 2, H / 2, 0, g);
   const color = pick(r, ['#ebe6da', '#e7dcc2', '#dcd8cf', '#ece0b8', '#e8d6c6', '#d7dbd6']);
-  const facade = new THREE.MeshStandardMaterial({ map: T.plasterFacade(seed, W, floors, fh, { color }), roughness: 0.88 });
+  const facade = new THREE.MeshStandardMaterial({ map: T.plasterFacade(seed, W, floors, fh, { color }), roughness: 0.88, ...nrm('plaster_n', W / 2.5, H / 2.5, 0.6) });
   const fp = mesh(new THREE.PlaneGeometry(W, H), facade, 0.02, H / 2, 0, g); fp.rotation.y = Math.PI / 2;
   const plaster = P(color, 0.85);
   parapet(g, H, W, D, plaster);
@@ -108,7 +113,7 @@ export function jerusalemBuilding(seed, W) {
   const floors = 3 + Math.floor(r() * 3), fh = 3.1, H = floors * fh, D = 10;
   const g = new THREE.Group();
   mesh(boxUV(new THREE.BoxGeometry(D, H, W), D, H, W, 6, 6), sideMat('jerusalem'), -D / 2, H / 2, 0, g);
-  const facade = new THREE.MeshStandardMaterial({ map: T.stoneFacade(seed, W, floors, fh), roughness: 0.92 });
+  const facade = new THREE.MeshStandardMaterial({ map: T.stoneFacade(seed, W, floors, fh), roughness: 0.92, ...nrm('stone_n', W / 3, H / 3, 0.8) });
   const fp = mesh(new THREE.PlaneGeometry(W, H), facade, 0.02, H / 2, 0, g); fp.rotation.y = Math.PI / 2;
   const stone = TM('stoneMat', () => new THREE.MeshStandardMaterial({ map: T.stoneTex(), roughness: 0.9 }));
   // cornice
@@ -136,6 +141,31 @@ export function jerusalemBuilding(seed, W) {
   } else {
     parapet(g, H, W, D, stone);
     solarHeaters(g, r, H, W, D);
+  }
+  return { obj: bake(g), W, H };
+}
+
+/** Building whose street face is a rectified photo of a real Mea Shearim facade (Wikimedia Commons, CC BY 2.5). */
+export function photoBuilding(key, W, seed, groundH = 0, tileRoof = false) {
+  const img = IMG[key]; if (!img) return null;
+  const ph = W * img.height / img.width, H = groundH + ph, D = 10;
+  const g = new THREE.Group();
+  mesh(boxUV(new THREE.BoxGeometry(D, H, W), D, H, W, 6, 6), sideMat('jerusalem'), -D / 2, H / 2, 0, g);
+  const pm = TM('photo' + key, () => new THREE.MeshStandardMaterial({ map: imgTex(key), roughness: 0.9, ...nrm('stone_n', W / 3, ph / 3, 0.35) }));
+  const fp = mesh(new THREE.PlaneGeometry(W, ph), pm, 0.02, groundH + ph / 2, 0, g); fp.rotation.y = Math.PI / 2;
+  if (groundH > 0) {
+    const gm = new THREE.MeshStandardMaterial({ map: T.stoneFacade(seed, W, 1, groundH), roughness: 0.92, ...nrm('stone_n', W / 3, groundH / 3, 0.8) });
+    const gp = mesh(new THREE.PlaneGeometry(W, groundH), gm, 0.02, groundH / 2, 0, g); gp.rotation.y = Math.PI / 2;
+    box(0.18, 0.14, W, P('#dcc7a0', 0.85), 0.06, groundH, 0, g);
+    signBox(g, 'jerusalem', seed % 16, Math.min(W * 0.75, 7), 0.75, 0.1, groundH * 0.32 + 0.2, 0, g);
+  }
+  if (tileRoof) {
+    const roof = new THREE.CylinderGeometry(D * 0.62, D * 0.62, W + 0.4, 3, 1); roof.rotateX(Math.PI / 2); roof.rotateZ(Math.PI / 2);
+    const rm = TM('tileRoof', () => new THREE.MeshStandardMaterial({ map: T.tileRoofTex(), roughness: 0.8 }));
+    const rmesh = mesh(roof, rm, -D / 2, H + D * 0.31 * 0.5, 0, g); rmesh.scale.set(0.55, 1, 1);
+  } else {
+    parapet(g, H, W, D, TM('stoneMat', () => new THREE.MeshStandardMaterial({ map: T.stoneTex(), roughness: 0.9 })));
+    solarHeaters(g, rng(seed), H, W, D);
   }
   return { obj: bake(g), W, H };
 }

@@ -14,6 +14,7 @@ import { Game } from './game.js';
 import { AudioSys } from './audio.js';
 import { UI } from './ui.js';
 import { getLevel } from './data.js';
+import { loadAssets, loadEnvironment } from './assets.js';
 
 const canvas = document.getElementById('gl');
 const ui = new UI(document.getElementById('ui'), {});
@@ -127,7 +128,8 @@ function frame(now) {
 
 async function boot() {
   try { await Promise.all(['400 20px Rubik', '700 20px Rubik', '400 20px "Secular One"', '700 20px "Frank Ruhl Libre"', '900 20px "Frank Ruhl Libre"'].map((f) => document.fonts.load(f, 'אבג'))); } catch { /* fonts optional */ }
-  await new Promise((r) => setTimeout(r, 30));
+  const [, env] = await Promise.all([loadAssets(), loadEnvironment(renderer)]);
+  world.env = env;
   world.build(save.city, quality);
   game.prepare(save.city);
   game.setCharacter(save.selected);

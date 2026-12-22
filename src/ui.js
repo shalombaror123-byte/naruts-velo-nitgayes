@@ -204,6 +204,7 @@ export class UI {
     this.set('screen', h('div', { class: 'screen panel-screen' }, this.header('הגדרות', () => this.menu()), h('div', { class: 'scroll' },
       h('div', { class: 'card settings' }, this.toggle('מוזיקה', 'music'), this.toggle('אפקטים קוליים', 'sfx'), this.toggle('קריאות קוליות', 'voice'), h('div', { class: 'set-row' }, h('span', {}, 'איכות גרפיקה'), q)),
       h('div', { class: 'card settings' }, h('div', { class: 'set-row' }, h('span', {}, 'שליטה'), h('small', {}, 'החלקה באצבע · חצים / WASD · רווח לקפיצה · P להשהיה'))),
+      h('div', { class: 'card settings credits' }, h('div', { class: 'set-row' }, h('span', {}, 'קרדיטים'), h('small', {}, 'תמונות חזיתות ומודעות ממאה שערים: שלמה רודד, אתר פיקיויקי, דרך ויקישיתוף (CC BY 2.5). טקסטורות אספלט, טיח ואבן ותאורת רחוב: Poly Haven (CC0).'))),
       h('button', { class: 'btn wide danger', onclick: () => this.confirm('לאפס את כל ההתקדמות?', 'כל הספרים, הדמויות והשיאים יימחקו.', () => { resetSave(); this.a.reset(); }) }, 'איפוס התקדמות'),
       h('p', { class: 'fine' }, 'נרוץ ולא נתגייס · משחק הומוריסטי. כל הדמויות, המקומות והאירועים בדיוניים.'),
     )));

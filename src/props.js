@@ -281,8 +281,14 @@ export function makeTree(city, seed = 0) {
     const greens = city === 'jerusalem' ? ['#4d6a34', '#5b7a3c', '#3f5a2c', '#667f44'] : ['#2e5524', '#3a6a2c', '#24481e', '#41702f'];
     for (let i = 0; i < 16; i++) {
       const a = rr(i) * Math.PI * 2, rad = 0.4 + rr(i + 40) * 1.25, y = 3.3 + rr(i + 80) * 1.4 - rad * 0.25;
-      const m = mesh(new THREE.IcosahedronGeometry(0.55 + rr(i + 120) * 0.45, 1), P(greens[i % 4], 0.95), Math.cos(a) * rad, y, Math.sin(a) * rad, g);
+      const m = mesh(new THREE.IcosahedronGeometry((0.55 + rr(i + 120) * 0.45) * 0.55, 1), P(shade(greens[i % 4], 0.12), 0.95), Math.cos(a) * rad, y, Math.sin(a) * rad, g);
       m.scale.set(1.2, 0.75, 1.2); m.rotation.set(rr(i + 3), rr(i + 7), 0);
+    }
+    const lm = TM('leaf' + city, () => new THREE.MeshStandardMaterial({ map: T.leafTex(city === 'jerusalem' ? 1 : 0), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.85 }));
+    for (let i = 0; i < 110; i++) {
+      const a = rr(i + 200) * Math.PI * 2, rad = 0.4 + rr(i + 240) * 1.6, y = 3.0 + rr(i + 280) * 1.9 - rad * 0.2;
+      const q = mesh(new THREE.PlaneGeometry(1.6, 1.6), lm, Math.cos(a) * rad, y, Math.sin(a) * rad, g);
+      q.rotation.set(rr(i + 320) * Math.PI, rr(i + 360) * Math.PI, rr(i + 400) * Math.PI);
     }
     mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.04, 16), P('#4a4744', 0.6, 0.6), 0, 0.17, 0, g);
     mesh(new THREE.CylinderGeometry(0.66, 0.66, 0.14, 16), P('#8a857e', 0.9), 0, 0.08, 0, g);

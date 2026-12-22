@@ -1,11 +1,23 @@
 import * as THREE from 'three';
 import { makeCanvas, canvasTex, speckle, shade, rng, pick } from './utils.js';
+import { IMG } from './assets.js';
 
 export const FONT_SIGN = '"Secular One", "Rubik", "Arial Hebrew", Arial, sans-serif';
 export const FONT_UI = '"Rubik", "Arial Hebrew", Arial, sans-serif';
 export const FONT_SERIF = '"Frank Ruhl Libre", "David", "Times New Roman", serif';
 
 const cache = new Map();
+function tileImg(x, img, cw, ch, tw, th = tw, alpha = 1, op = 'source-over') {
+  if (!img) return false;
+  x.save(); x.globalAlpha = alpha; x.globalCompositeOperation = op;
+  for (let yy = 0; yy < ch; yy += th) for (let xx = 0; xx < cw; xx += tw) x.drawImage(img, xx, yy, tw, th);
+  x.restore(); return true;
+}
+/** Draws one real pashkevil (Wikimedia Commons photo) from the atlas. */
+function drawPashkevil(x, i, px, py, pw, ph) {
+  if (!IMG.posters) return false;
+  x.drawImage(IMG.posters, (i % 6) * 256, 0, 256, 342, px, py, pw, ph); return true;
+}
 const memo = (key, fn) => { if (!cache.has(key)) cache.set(key, fn()); return cache.get(key); };
 
 function fitText(ctx, text, maxW, size, font, weight = '700') {
@@ -14,6 +26,20 @@ function fitText(ctx, text, maxW, size, font, weight = '700') {
 }
 
 /* ---------------- generic ---------------- */
+export function leafTex(hue = 0) {
+  return memo('leaf' + hue, () => {
+    const [c, x] = makeCanvas(256, 256); const r = rng(11 + hue);
+    for (let i = 0; i < 900; i++) {
+      const px = 128 + (r() - 0.5) * 230 * Math.sqrt(r()), py = 128 + (r() - 0.5) * 230 * Math.sqrt(r());
+      x.save(); x.translate(px, py); x.rotate(r() * Math.PI * 2);
+      x.fillStyle = `hsl(${95 + hue * 8 + r() * 25},${35 + r() * 25}%,${18 + r() * 24}%)`;
+      x.beginPath(); x.ellipse(0, 0, 5 + r() * 4, 2.4 + r() * 1.6, 0, 0, Math.PI * 2); x.fill();
+      x.fillStyle = 'rgba(255,255,230,0.18)'; x.beginPath(); x.ellipse(-1, -1, 3, 1, 0, 0, Math.PI * 2); x.fill();
+      x.restore();
+    }
+    return canvasTex(c);
+  });
+}
 export function hairTex() {
   return memo('hair', () => {
     const [c, x] = makeCanvas(128, 256);
@@ -84,7 +110,8 @@ export function asphaltTex(city) {
     const [c, x] = makeCanvas(W, H);
     const base = city === 'jerusalem' ? '#4a4846' : '#434547';
     x.fillStyle = base; x.fillRect(0, 0, W, H);
-    speckle(x, W, H, 14000, ['#2a2a2a', '#5e5e5e', '#6c6a66', '#353535'], 1, 3, 0.5);
+    if (tileImg(x, IMG.asphalt, W, H, 160)) { x.fillStyle = 'rgba(38,38,40,0.42)'; x.fillRect(0, 0, W, H); }
+    else speckle(x, W, H, 14000, ['#2a2a2a', '#5e5e5e', '#6c6a66', '#353535'], 1, 3, 0.5);
     // patches
     for (let i = 0; i < 5; i++) {
       x.fillStyle = Math.random() < 0.5 ? 'rgba(30,30,30,0.35)' : 'rgba(90,90,88,0.25)';
@@ -140,7 +167,8 @@ export function sidewalkTex(city) {
     if (!jer) { // red accent tiles row
       x.fillStyle = '#9a4a3c'; for (let xx = 0; xx < 512; xx += tw) x.fillRect(xx, 512 - th, tw - 3, th - 3);
     }
-    speckle(x, 512, 512, 5000, ['#000', '#fff', '#777'], 1, 2, 0.18);
+    if (!tileImg(x, IMG.plaster, 512, 512, 256, 256, 0.85, 'multiply')) speckle(x, 512, 512, 5000, ['#000', '#fff', '#777'], 1, 2, 0.18);
+    else { x.fillStyle = 'rgba(255,250,240,0.18)'; x.fillRect(0, 0, 512, 512); speckle(x, 512, 512, 2500, ['#000', '#555'], 1, 2, 0.12); }
     return canvasTex(c, { repeat: true });
   });
 }
@@ -198,7 +226,8 @@ export function plasterFacade(seed, W, floors, floorH, opts = {}) {
       x.fillStyle = `rgba(${r() < 0.5 ? '255,255,255' : '90,80,60'},${0.04 + r() * 0.05})`;
       x.beginPath(); x.ellipse(r() * cw, r() * ch, 20 + r() * 80, 20 + r() * 80, 0, 0, Math.PI * 2); x.fill();
     }
-    speckle(x, cw, ch, cw * ch / 40, ['#000', '#fff', '#6b5d48'], 1, 2, 0.12);
+    if (!tileImg(x, IMG.plaster, cw, ch, 70, 70, 0.9, 'multiply')) speckle(x, cw, ch, cw * ch / 40, ['#000', '#fff', '#6b5d48'], 1, 2, 0.12);
+    else { x.fillStyle = 'rgba(255,252,245,0.22)'; x.fillRect(0, 0, cw, ch); }
     // floor bands
     x.fillStyle = 'rgba(0,0,0,0.07)';
     for (let f = 1; f < floors; f++) x.fillRect(0, ch - f * floorH * ppm - 6, cw, 8);
@@ -231,8 +260,8 @@ export function plasterFacade(seed, W, floors, floorH, opts = {}) {
     if (opts.posters !== false) {
       for (let i = 0; i < 6; i++) {
         x.fillStyle = r() < 0.7 ? '#f3f0e6' : '#f6e98a';
-        const px = r() * (cw - 40), py = gy + 30 + r() * 30;
-        x.fillRect(px, py, 18 + r() * 14, 24 + r() * 10);
+        const px = r() * (cw - 40), py = gy + 30 + r() * 30, pw = 18 + r() * 10;
+        if (!drawPashkevil(x, (r() * 6) | 0, px, py, pw, pw * 1.33)) x.fillRect(px, py, pw, 24 + r() * 10);
       }
     }
     const t = canvasTex(c);
@@ -282,8 +311,13 @@ export function stoneFacade(seed, W, floors, floorH) {
     return canvasTex(c);
   });
 }
-function stoneBlocks(x, cw, ch, r, rowH = 14) {
+function stoneBlocks(x, cw, ch, r, rowH = 14, tilePx = 84) {
   x.fillStyle = '#b9ad94'; x.fillRect(0, 0, cw, ch);
+  if (tileImg(x, IMG.stone, cw, ch, tilePx)) {
+    x.fillStyle = 'rgba(246,232,200,0.3)'; x.fillRect(0, 0, cw, ch);
+    for (let i = 0; i < cw / 18; i++) { const sx = r() * cw, sy = r() * ch * 0.8, g = x.createLinearGradient(0, sy, 0, sy + 80 + r() * 120); g.addColorStop(0, 'rgba(70,60,45,0.1)'); g.addColorStop(1, 'rgba(70,60,45,0)'); x.fillStyle = g; x.fillRect(sx, sy, 3 + r() * 8, 200); }
+    return;
+  }
   for (let yy = 0; yy < ch; yy += rowH) {
     let xx = -r() * 30;
     while (xx < cw) {
@@ -302,12 +336,12 @@ function stoneBlocks(x, cw, ch, r, rowH = 14) {
   const gg = x.createLinearGradient(0, ch - 60, 0, ch); gg.addColorStop(0, 'rgba(50,45,40,0)'); gg.addColorStop(1, 'rgba(50,45,40,0.22)'); x.fillStyle = gg; x.fillRect(0, ch - 60, cw, 60);
 }
 export function stoneTex() {
-  return memo('stone', () => { const [c, x] = makeCanvas(256, 256); stoneBlocks(x, 256, 256, rng(7)); return canvasTex(c, { repeat: true }); });
+  return memo('stone', () => { const [c, x] = makeCanvas(256, 256); stoneBlocks(x, 256, 256, rng(7), 14, 256); return canvasTex(c, { repeat: true }); });
 }
 export function sideWallTex(city) {
   return memo('side' + city, () => {
     const [c, x] = makeCanvas(256, 256); // 6m x 6m: 2 floors x 2 windows
-    if (city === 'jerusalem') stoneBlocks(x, 256, 256, rng(3)); else { x.fillStyle = '#e4dfd2'; x.fillRect(0, 0, 256, 256); speckle(x, 256, 256, 3000, ['#000', '#fff', '#6b5d48'], 1, 2, 0.12); }
+    if (city === 'jerusalem') stoneBlocks(x, 256, 256, rng(3), 14, 128); else { x.fillStyle = '#e4dfd2'; x.fillRect(0, 0, 256, 256); speckle(x, 256, 256, 3000, ['#000', '#fff', '#6b5d48'], 1, 2, 0.12); }
     for (let f = 0; f < 2; f++) for (let b = 0; b < 2; b++) {
       drawWindow(x, b * 128 + 40, f * 128 + 34, 48, 54, { frame: '#e8e8e8', shutterCol: '#bfbab0', shutter: Math.random() * 0.6, stains: true });
     }
@@ -380,6 +414,16 @@ export function posterBoardTex(seed) {
     x.fillStyle = '#d8d2c2'; x.fillRect(0, 0, 512, 256);
     const heads = ['קול קורא', 'הודעה חשובה', 'מזל טוב!', 'שיעור תורה', 'אסיפת עם', 'הכרזה', 'עצרת תפילה', 'גמ"ח חדש', 'אבדה', 'מבצע ענק', 'מודעה', 'לתשומת לב', 'גזירת הגיוס', 'זעקה גדולה', 'מודעה רבה', 'אזהרה!', 'ברוך דיין האמת', 'עצרת זעקה', 'בס"ד', 'יום תענית'];
     let xx = 4;
+    if (IMG.posters) {
+      while (xx < 508) {
+        const ph = 200 + r() * 50, pw = ph * 0.75, py = 2 + r() * (254 - ph);
+        x.save(); x.translate(xx + pw / 2, py + ph / 2); x.rotate((r() - 0.5) * 0.06);
+        drawPashkevil(x, (seed * 7 + xx) % 6 | 0, -pw / 2, -ph / 2, pw, ph); x.restore();
+        xx += pw - 6 + r() * 8;
+      }
+      speckle(x, 512, 256, 1500, ['#6b5d48', '#000'], 1, 2, 0.08);
+      return canvasTex(c);
+    }
     while (xx < 508) {
       const pw = 70 + r() * 60, ph = 110 + r() * 120, py = 4 + r() * (252 - ph);
       x.save(); x.translate(xx + pw / 2, py + ph / 2); x.rotate((r() - 0.5) * 0.05); x.translate(-pw / 2, -ph / 2);

@@ -5,6 +5,7 @@ import * as B from './buildings.js';
 import * as PR from './props.js';
 import { CITIES } from './data.js';
 import { Animator, randomPedestrian } from './characters.js';
+import { imgTex } from './assets.js';
 
 export const ROAD_HALF = 3.7;
 export const LANE_W = 2.2;
@@ -39,6 +40,12 @@ export class World {
       const seed = (cityId === 'jerusalem' ? 500 : 100) + i * 17;
       const b = cityId === 'jerusalem' ? B.jerusalemBuilding(seed, W) : B.bneiBrakBuilding(seed, W);
       this.templates['b' + i] = b.obj; b.obj.userData.W = W; this.buildingKeys.push('b' + i);
+    }
+    if (cityId === 'jerusalem') {
+      [['fac_ms1', 16, 0, false], ['fac_ms2', 12, 3.1, true]].forEach(([k, W, gh, tr], i) => {
+        const b = B.photoBuilding(k, W, 900 + i * 13, gh, tr); if (!b) return;
+        b.obj.userData.W = W; this.templates['ph' + i] = b.obj; this.buildingKeys.push('ph' + i);
+      });
     }
     const syn = B.synagogue(cityId, 3); this.templates.syn = syn.obj; syn.obj.userData.W = syn.W;
     mk('lamp', () => PR.makeLamp(cityId));
@@ -139,7 +146,8 @@ export class World {
 
   setupLights(C) {
     const s = C.sky;
-    this.hemi = new THREE.HemisphereLight(s.hemiSky, s.hemiGround, 1.15); this.root.add(this.hemi);
+    this.hemi = new THREE.HemisphereLight(s.hemiSky, s.hemiGround, this.env ? 0.55 : 1.15); this.root.add(this.hemi);
+    this.scene.environment = this.env || null; this.scene.environmentIntensity = 0.55;
     this.sun = new THREE.DirectionalLight(s.sun, s.sunI);
     this.sunOff = new THREE.Vector3(...s.sunPos).normalize().multiplyScalar(60);
     this.sun.castShadow = true;
@@ -154,10 +162,11 @@ export class World {
   setupGround() {
     const L = 480;
     const asp = T.asphaltTex(this.city).clone(); asp.needsUpdate = true; asp.repeat.set(1, L / 12);
-    this.road = mesh(new THREE.PlaneGeometry(ROAD_HALF * 2, L), new THREE.MeshStandardMaterial({ map: asp, roughness: 0.92 }), 0, 0, 0, this.root);
+    const nr = (k, rx, ry, sc) => { const t = imgTex(k, { repeat: true, color: false }); if (!t) return {}; t.repeat.set(rx, ry); return { normalMap: t, normalScale: new THREE.Vector2(sc, sc) }; };
+    this.road = mesh(new THREE.PlaneGeometry(ROAD_HALF * 2, L), new THREE.MeshStandardMaterial({ map: asp, roughness: 0.92, ...nr('asphalt_n', ROAD_HALF * 2 / 2.3, L / 2.3, 0.7) }), 0, 0, 0, this.root);
     this.road.rotation.x = -Math.PI / 2; this.road.castShadow = false;
     const sw = T.sidewalkTex(this.city).clone(); sw.needsUpdate = true; const tile = this.city === 'jerusalem' ? 3.2 : 3; sw.repeat.set(this.sw / tile, L / tile);
-    const swMat = new THREE.MeshStandardMaterial({ map: sw, roughness: 0.9 });
+    const swMat = new THREE.MeshStandardMaterial({ map: sw, roughness: 0.9, ...nr('plaster_n', this.sw / 1.5, L / 1.5, 0.5) });
     const curbT = T.curbTex(this.city).clone(); curbT.needsUpdate = true; curbT.repeat.set(1, L / 2);
     const curbMat = new THREE.MeshStandardMaterial({ map: curbT, roughness: 0.7 });
     this.ground = [];
