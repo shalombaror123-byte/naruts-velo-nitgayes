@@ -253,9 +253,13 @@ export class UI {
   }
   bubble(who, text) {
     const host = this.h ? this.h.bubbles : this.layers.toast;
-    const b = h('div', { class: 'bubble ' + who, dir: /[\u0590-\u05FF]/.test(text) ? 'rtl' : 'ltr' }, who === 'soldier' ? h('span', { class: 'who' }, icon('radio'), 'החייל') : h('span', { class: 'who' }, 'אתה'), h('span', { class: 'tx' }, text));
+    const b = h('div', { class: 'bubble ' + who, dir: /[\u0590-\u05FF]/.test(text) ? 'rtl' : 'ltr' }, who === 'soldier' ? h('span', { class: 'who' }, icon('radio'), 'החייל') : h('span', { class: 'who' }, { player: 'אתה', crowd: 'המפגינים', inmate: 'עציר' }[who] || who), h('span', { class: 'tx' }, text));
     host.querySelectorAll('.bubble.' + who).forEach((x) => x.remove());
     host.append(b); setTimeout(() => b.classList.add('out'), 2600); setTimeout(() => b.remove(), 3000);
+  }
+  fade(on) {
+    if (!this.fadeEl) { this.fadeEl = h('div', { class: 'fade' }); this.layers.modal.before(this.fadeEl); }
+    this.fadeEl.classList.toggle('on', !!on);
   }
   objectiveDone(i, lv) { this.toast('✓ ' + objectiveText(lv.objectives[i]), 'good'); }
   warn() { const w = h('div', { class: 'warn-flash' }); this.layers.toast.append(w); setTimeout(() => w.remove(), 700); }

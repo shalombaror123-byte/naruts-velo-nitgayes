@@ -214,3 +214,8 @@ span.bk.sm { width: 20px; height: 24px; } span.bk.lg { width: 60px; height: 74px
   .menu-bottom { gap: 8px; } .btn.play { font-size: 1.5rem; } .nav-btn { padding: .4em .2em; }
   .hud-objs { width: 200px; }
 }
+
+.bubble.crowd { background: #16161a; color: #fff; align-self: center; } .bubble.crowd .who { background: #b3121f; }
+.bubble.inmate { background: #f4ecd6; align-self: flex-start; } .bubble.inmate .who { background: #6b4a2c; }
+.fade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .45s ease; z-index: 8; }
+.fade.on { opacity: 1; }

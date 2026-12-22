@@ -182,7 +182,7 @@ export function makeRamp(top = 3.0, len = 5.6) {
   const shape = new THREE.Shape();
   shape.moveTo(0, 0); shape.lineTo(len, 0); shape.lineTo(0, top); shape.lineTo(0, 0);
   const geo = new THREE.ExtrudeGeometry(shape, { depth: 1.9, bevelEnabled: false });
-  geo.rotateY(-Math.PI / 2); geo.translate(-0.95, 0, -len / 2);
+  geo.rotateY(-Math.PI / 2); geo.translate(0.95, 0, -len / 2);
   // geo now: z from -len/2 (high end at z=-len/2) to +len/2 (low end)
   const mat = TM('rampMat', () => new THREE.MeshStandardMaterial({ map: T.stripeTex('#1a1a1a', '#f2c230', 10), roughness: 0.5, metalness: 0.3 }));
   const g = new THREE.Group();
@@ -336,4 +336,39 @@ export function makeTzedakaBox() {
   const m = TM('tzedaka', () => new THREE.MeshStandardMaterial({ map: T.textPanelTex(['צדקה', 'תציל ממוות'], { w: 128, h: 160, bg: '#1d4f9c', fg: '#fff', border: '#f2c230' }), roughness: 0.4, metalness: 0.3 }));
   mesh(new THREE.BoxGeometry(0.28, 0.36, 0.2), [P('#1d4f9c', 0.4, 0.3), P('#1d4f9c', 0.4, 0.3), P('#1d4f9c', 0.4, 0.3), P('#1d4f9c', 0.4, 0.3), m, m], 0, 1.38, 0, g).rotation.y = Math.PI / 2;
   return bake(g);
+}
+
+/* ---------- military jail (capture cutscene) ---------- */
+export function makeJail() {
+  const g = new THREE.Group();
+  const outer = P('#aaa396', 0.95), inner = P('#d6cdb6', 0.9), floor = P('#8d8a84', 0.9), dark = P('#5f5a52', 0.9);
+  const metal = P('#34373c', 0.35, 0.8);
+  box(5.6, 7, 0.35, outer, -5.2, 3.5, 0, g); box(5.6, 7, 0.35, outer, 5.2, 3.5, 0, g); box(4.8, 4.2, 0.35, outer, 0, 4.9, 0, g);
+  box(16, 0.35, 0.55, dark, 0, 7.1, 0, g);
+  for (let i = 0; i < 16; i++) mesh(new THREE.TorusGeometry(0.2, 0.012, 4, 12), metal, -7.5 + i, 7.5, 0, g);
+  const signM = TM('jailSign', () => new THREE.MeshStandardMaterial({ map: T.textPanelTex(['כלא צבאי'], { w: 512, h: 128, bg: '#4f5536', fg: '#fff', border: '#e6e1c8' }), roughness: 0.6 }));
+  mesh(new THREE.PlaneGeometry(3.2, 0.8), signM, 0, 3.55, 0.19, g);
+  box(5.2, 0.06, 4.2, floor, 0, 0.03, -2.1, g);
+  box(5.2, 3.2, 0.2, inner, 0, 1.6, -4.2, g);
+  box(0.2, 3.2, 4.2, inner, -2.6, 1.6, -2.1, g); box(0.2, 3.2, 4.2, inner, 2.6, 1.6, -2.1, g);
+  box(5.4, 0.2, 4.4, dark, 0, 3.0, -2.1, g);
+  box(4.2, 0.08, 0.55, P('#6b4a2c', 0.8), 0, 0.46, -3.8, g);
+  for (const s of [-1, 1]) box(0.1, 0.44, 0.5, dark, s * 1.9, 0.22, -3.8, g);
+  const posterM = TM('jailPoster', () => new THREE.MeshStandardMaterial({ map: T.textPanelTex(['שיעור דף יומי', 'כל ערב 20:00'], { w: 512, h: 256, bg: '#f4f1e6', fg: '#1c2c44', border: '#1c2c44' }), roughness: 0.7 }));
+  mesh(new THREE.PlaneGeometry(1.3, 0.65), posterM, -1.2, 1.9, -4.09, g);
+  box(0.9, 0.5, 0.04, P('#9fc4e0', 0.2), 1.2, 2.3, -4.09, g);
+  for (let i = 0; i < 4; i++) box(0.03, 0.5, 0.06, metal, 0.9 + i * 0.2, 2.3, -4.06, g);
+  box(0.8, 0.06, 0.2, TM('jailLamp', () => new THREE.MeshStandardMaterial({ color: '#fffbe8', emissive: '#fff1c0', emissiveIntensity: 2 })), 0, 2.87, -2, g);
+  box(0.4, 4.5, 9, outer, -4.3, 2.25, 4.5, g); box(0.4, 4.5, 9, outer, 4.3, 2.25, 4.5, g);
+  box(8.2, 0.05, 9, P('#8b877e', 0.95), 0, 0.025, 4.5, g);
+  const barGeo = new THREE.CylinderGeometry(0.028, 0.028, 2.8, 8);
+  for (let x = -0.7; x <= 2.36; x += 0.22) mesh(barGeo, metal, x, 1.4, 0.05, g);
+  for (const y of [0.15, 1.4, 2.7]) box(3.2, 0.05, 0.05, metal, 0.8, y, 0.05, g);
+  const out = bake(g);
+  const gate = new THREE.Group();
+  for (let x = -2.35; x <= -0.84; x += 0.22) mesh(barGeo, metal, x, 1.4, 0.12, gate);
+  for (const y of [0.15, 1.4, 2.7]) box(1.6, 0.05, 0.05, metal, -1.6, y, 0.12, gate);
+  const gateB = bake(gate); out.add(gateB);
+  const light = new THREE.PointLight('#ffe7b8', 5, 7, 1.5); light.position.set(0, 2.6, -2); out.add(light);
+  return { obj: out, gate: gateB };
 }

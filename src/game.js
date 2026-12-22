@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { buildCharacter, Animator, randomPedestrian } from './characters.js';
-import { charById, SOLDIER_LOOK, getLevel, BOOKS, BOOK_ORDER, RARE, SOLDIER_LINES, PLAYER_LINES, objectiveValue, CITIES } from './data.js';
+import { buildCharacter, Animator, randomPedestrian, makeProtestGroup, attachCuffs } from './characters.js';
+import { charById, SOLDIER_LOOK, getLevel, BOOKS, BOOK_ORDER, RARE, SOLDIER_LINES, PLAYER_LINES, CROWD_LINES, INMATE_LINES, objectiveValue, CITIES } from './data.js';
 import * as PR from './props.js';
 import * as T from './textures.js';
 import { clamp, damp, lerp, smooth, pick } from './utils.js';
@@ -22,6 +22,7 @@ export class Game {
     this.camPos = new THREE.Vector3(0, 2, 0); this.camLook = new THREE.Vector3();
     this.shake = 0;
     this.obstacles = []; this.books = []; this.pools = {};
+    this.inmates = []; this.inmateMap = {};
     this.setupBooks();
     this.setupFx();
   }
@@ -41,6 +42,7 @@ export class Game {
     t.bin = PR.makeBin(); t.cones = PR.makeCones(); t.bench = PR.makeBench(); t.cart = PR.makeCart();
     t.barrierLow = PR.makeBarrierLow(); t.streetBarrier = PR.makeStreetBarrier(); t.overhead = PR.makeOverhead();
     t.roadworks = PR.makeRoadworks(); t.ramp = PR.makeRamp(t.bus.h, 5.6);
+    t.protest0 = makeProtestGroup(3, 0); t.protest1 = makeProtestGroup(3, 1);
     this.tpl = t;
     this.pedPool = [];
     for (let i = 0; i < 4; i++) { const ch = randomPedestrian(); const an = new Animator(ch, { stride: 0.7 }); this.pedPool.push({ ch, an }); }
@@ -75,7 +77,7 @@ export class Game {
     const ch = buildCharacter(c.look);
     const an = new Animator(ch, c.run); an.idleStyle = c.idle;
     an.onStep = () => { if (this.state === 'play' && this.p && this.p.grounded) this.audio.step(); };
-    this.player = { id, ch, an, def: c };
+    this.player = { id, ch, an, def: c, cuffs: attachCuffs(ch) };
     this.root.add(ch.root);
     if (this.state === 'menu') this.menuPose();
   }
@@ -112,7 +114,8 @@ export class Game {
   }
 
   /* ---------------- run lifecycle ---------------- */
-  clearRun() {
+  clearRun(keepJail = false) {
+    if (!keepJail) this.exitJail();
     for (const o of this.obstacles) this.releaseObs(o);
     this.obstacles = []; this.books = [];
     for (const k in this.inst) this.inst[k].count = 0;
@@ -131,6 +134,7 @@ export class Game {
     this.closeT = 0; this.gap = 4.5; this.sx = 1.05; this.sOff = 1.05;
     this.spawnZ = START_Z - 45; this.bookZ = START_Z - 30; this.occ = [Infinity, Infinity, Infinity];
     this.lineT = 4; this.farT = 0;
+    this.cuffedOn = false; this.fadeOut = false; this.caughtSaid = false;
     this.state = 'intro'; this.introT = 0; this.paused = false;
     const pr = this.player.ch.root; pr.position.set(0, 0.0, START_Z + 3.0); pr.rotation.set(0, Math.PI, 0); pr.visible = true;
     this.player.an.setMode('sit');
@@ -168,6 +172,12 @@ export class Game {
     this.root.remove(o.obj);
     if (o.ped) { this.pedPool.push(o.ped); return; }
     (this.pools[o.key] || (this.pools[o.key] = [])).push(o.obj);
+  }
+  addDeco(key, side, z) {
+    const obj = this.acquireObs(key);
+    const x = side * (ROAD_HALF + 1.15);
+    obj.position.set(x, 0, z); obj.rotation.set(0, side > 0 ? -Math.PI / 2 : Math.PI / 2, 0);
+    this.obstacles.push({ key, obj, lane: -1, x, z, len: 1, w: 2, h: 2, kind: 'deco', vz: 0 });
   }
   addObs(key, lane, zFront, extra = {}) {
     const t = this.tpl[key];
@@ -233,6 +243,12 @@ export class Game {
       }
       if (rnd() < lv.multi) this.addObs(passable(), shuffle[0], z - 2);
       used = 1;
+    } else if (roll < 0.47 && avail.length >= 2 && this.run.distance > 60 && rnd() < 0.6) {
+      // Haredi protest blocking one or two lanes, with crowds on both sidewalks
+      const n = avail.length === 3 && rnd() < 0.45 ? 2 : 1;
+      for (let i = 0; i < n; i++) { const o = this.addObs(rnd() < 0.5 ? 'protest0' : 'protest1', shuffle[i], z); if (i === 0) o.protestRow = true; }
+      for (const side of [-1, 1]) this.addDeco(rnd() < 0.5 ? 'protest0' : 'protest1', side, z - rr(-1, 2));
+      used = n;
     } else {
       // standard row: blockers in up to avail-1 lanes, passables elsewhere
       const nObs = avail.length === 1 ? 1 : (rnd() < lv.multi ? (avail.length === 3 && rnd() < lv.multi * 0.8 ? 3 : 2) : 1);
@@ -296,6 +312,7 @@ export class Game {
     if (this.state === 'intro') this.updateIntro(dt);
     else if (this.state === 'play') this.updatePlay(dt);
     else if (this.state === 'dying') this.updateDying(dt);
+    else if (this.state === 'jail') this.updateJail(dt);
     else if (this.state === 'over' || this.state === 'complete') this.updateIdleEnd(dt);
     this.updateObstacles(dt);
     this.updateBooks(dt);
@@ -397,6 +414,90 @@ export class Game {
     if (this.hudT <= 0) { this.hudT = 0.1; this.emitHud(); }
     if (rnd() < dt * 0.04) this.audio.horn();
   }
+  /* ---------------- capture cutscene: jail ---------------- */
+  inmate(id) {
+    if (!this.inmateMap[id]) {
+      const c = charById(id);
+      const ch = buildCharacter(c.look);
+      const an = new Animator(ch, c.run);
+      this.root.add(ch.root);
+      this.inmateMap[id] = { ch, an }; this.inmates.push(this.inmateMap[id]);
+    }
+    return this.inmateMap[id];
+  }
+  enterJail() {
+    this.clearRun(true);
+    if (!this.jail) { this.jail = PR.makeJail(); this.root.add(this.jail.obj); }
+    const J = this.jail;
+    J.z0 = this.p.z - 2; J.obj.position.set(0, 0, J.z0); J.obj.visible = true; J.gate.position.x = -1.6;
+    this.inJail = true; this.state = 'jail'; this.jailT = 0; this.jailStep = 0;
+    this.pShadow.visible = false;
+    const pa = this.player.an, sa = this.soldier.an;
+    pa.cuffed = true; pa.idleStyle = 'none'; this.player.cuffs.set(true); sa.escort = true; sa.idleStyle = 'none';
+    this.soldier.ch.root.visible = true; this.player.ch.root.visible = true;
+    for (const m of this.inmates) m.ch.root.visible = false;
+    const ids = ['hasidicMan', 'rabbi', 'olderHaredi', 'hasidicBochur'].filter((id) => id !== this.player.id).slice(0, 3);
+    const spots = [[1.5, -3.5, 0, 'sit'], [0.95, -2.2, -0.6, 'read'], [-1.7, -3.3, Math.PI, 'shuckel']];
+    ids.forEach((id, i) => {
+      const m = this.inmate(id); const [x, z, ry, st] = spots[i];
+      m.ch.root.position.set(x, 0, J.z0 + z); m.ch.root.rotation.set(0, ry, 0); m.ch.root.visible = true;
+      if (st === 'sit') m.an.setMode('sit'); else { m.an.setMode('idle'); m.an.idleStyle = st; }
+      m.act = st;
+    });
+    this.jailCam(true);
+    this.updateJail(0);
+    this.emit('fade', false);
+  }
+  exitJail() {
+    if (this.jail) this.jail.obj.visible = false;
+    for (const m of this.inmates) m.ch.root.visible = false;
+    this.inJail = false;
+    if (this.player) { this.player.an.cuffed = false; this.player.an.idleStyle = this.player.def.idle; this.player.cuffs.set(false); }
+    if (this.soldier) { this.soldier.an.escort = false; this.soldier.an.idleStyle = 'radio'; }
+    if (this.pShadow) this.pShadow.visible = true;
+  }
+  jailCam(snap) {
+    const z0 = this.jail.z0, portrait = this.camera.aspect < 1;
+    const pos = new THREE.Vector3(portrait ? -0.3 : -0.2, portrait ? 2.3 : 2.1, z0 + (portrait ? 9.0 : 7.4));
+    const look = new THREE.Vector3(-0.4, 1.25, z0 - 1.3);
+    if (snap) { this.camPos.copy(pos); this.camLook.copy(look); }
+    else { this.camPos.lerp(pos, 0.05); this.camLook.lerp(look, 0.05); }
+  }
+  updateJail(dt) {
+    this.jailT += dt; const t = this.jailT, z0 = this.jail.z0;
+    const ease = (a, b, x) => smooth(clamp((x - a) / (b - a), 0, 1));
+    const pr = this.player.ch.root, sr = this.soldier.ch.root, pa = this.player.an, sa = this.soldier.an;
+    const P0 = [-3.1, 3.3], P1 = [-1.6, 0.95], P2 = [-0.25, -1.6];
+    const k1 = ease(0, 2.4, t), k2 = ease(2.4, 3.9, t);
+    const px = lerp(lerp(P0[0], P1[0], k1), P2[0], k2), pz = lerp(lerp(P0[1], P1[1], k1), P2[1], k2);
+    const sxT = lerp(P0[0] - 0.35, P1[0] - 0.45, k1), szT = lerp(P0[1] + 0.75, P1[1] + 0.75, k1);
+    const pMove = (t < 2.4) || (t > 2.4 && t < 3.9);
+    const ox = pr.position.x, oz = pr.position.z;
+    pr.position.set(px, 0, z0 + pz);
+    const sox = sr.position.x, soz = sr.position.z;
+    sr.position.set(sxT, 0, z0 + szT);
+    const face = (r, dx, dz, fallback, rate) => { const tgt = Math.hypot(dx, dz) > 1e-4 ? Math.atan2(dx, dz) : fallback; let d = tgt - r.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); r.rotation.y += d * Math.min(1, rate * Math.max(dt, 0.016)); };
+    if (dt === 0) { pr.rotation.set(0, Math.atan2(P1[0] - P0[0], P1[1] - P0[1]), 0); sr.rotation.set(0, pr.rotation.y, 0); }
+    else {
+      face(pr, pMove ? px - ox : 0, pMove ? z0 + pz - oz : 0, 0, 8);
+      face(sr, t < 2.4 ? sxT - sox : 0, t < 2.4 ? z0 + szT - soz : 0, Math.atan2(P2[0] - P1[0], P2[1] - P1[1]), 6);
+    }
+    if (pMove) { if (pa.mode !== 'walk') pa.setMode('walk'); } else if (pa.mode !== 'idle') pa.setMode('idle');
+    if (t < 2.4) { if (sa.mode !== 'walk') sa.setMode('walk'); } else if (sa.mode !== 'idle') { sa.setMode('idle'); }
+    if (t > 2.6) sa.escort = false;
+    pa.update(dt, pMove ? 1.4 : 0); sa.update(dt, t < 2.4 ? 1.4 : 0);
+    for (const m of this.inmates) if (m.ch.root.visible) m.an.update(dt, 0);
+    this.jail.gate.position.x = lerp(-1.6, 0, ease(3.9, 4.5, t));
+    if (this.jailStep === 0 && t > 4.5) { this.jailStep = 1; this.audio.gate(); this.shake = 0.35; }
+    if (this.jailStep === 1 && t > 5.0) { this.jailStep = 2; this.soldier.an.idleStyle = 'radio'; this.say('soldier', pick(rnd, SOLDIER_LINES.jail), true); this.soldier.an.radio = 2; }
+    if (this.jailStep === 2 && t > 6.4) {
+      this.jailStep = 3; this.say('inmate', pick(rnd, INMATE_LINES));
+      const dancer = this.inmates.find((m) => m.ch.root.visible && m.act === 'shuckel'); if (dancer) { dancer.an.idleStyle = 'dance'; dancer.ch.root.rotation.y = 0.4; }
+    }
+    if (this.jailStep === 3 && t > 8.0 && this.state === 'jail') { this.jailStep = 4; this.finish(); }
+    this.jailCam(dt === 0);
+    this.applyCam(Math.max(dt, 0.001));
+  }
   applyCam(dt) {
     this.shake = Math.max(0, this.shake - dt * 2.5);
     const s = this.shake * this.shake * 0.35;
@@ -423,11 +524,12 @@ export class Game {
     const p = this.p;
     const top = p.y + (p.slideT > 0 ? 0.8 : 1.7);
     for (const o of this.obstacles) {
-      if (o.hit) continue;
+      if (o.hit || o.kind === 'deco') continue;
       const zf = o.z + o.len / 2, zb = o.z - o.len / 2;
       // passed: count jumps/slides over obstacles in the player's lane
       if (!o.passed && p.z < zb) {
         o.passed = true;
+        if (o.protestRow) this.protestPass();
         if (Math.abs(p.x - o.x) < o.w / 2 + 0.2) {
           if ((o.kind === 'soft' || o.kind === 'block') && !o.walkable && p.y > 0.3) this.run.jumps++;
           else if (o.kind === 'high' && p.slideT > 0) this.run.slides++;
@@ -498,7 +600,7 @@ export class Game {
     p.z -= p.speed * dt;
     p.vy -= GRAV * dt; p.y = Math.max(this.supportAt(p.x, p.z, p.y), p.y + p.vy * dt); if (p.y <= this.supportAt(p.x, p.z, p.y)) p.vy = 0;
     this.gap = damp(this.gap, 1.0, 2.5, dt);
-    if (this.gap < 1.6 && this.soldier.an.mode !== 'catch') { this.soldier.an.setMode('catch'); this.audio.radioBeep(); }
+    if (this.gap < 1.6 && !this.cuffedOn && this.soldier.an.mode !== 'catch') { this.soldier.an.setMode('catch'); this.audio.radioBeep(); }
     if (this.dieT > 1.1 && !this.caughtSaid) { this.caughtSaid = true; this.say('soldier', pick(rnd, SOLDIER_LINES.caught), true); this.soldier.an.radio = 2; }
     this.updateCharacters(dt);
     const cp = this.playCam();
@@ -506,9 +608,18 @@ export class Game {
     cp.look.set(p.x, 1 + p.y, p.z + 1);
     this.camPos.lerp(cp.pos, 1 - Math.exp(-3 * dt)); this.camLook.lerp(cp.look, 1 - Math.exp(-4 * dt));
     this.applyCam(dt);
-    if (this.dieT > 2.4) { this.caughtSaid = false; this.finish(); }
+    if (this.dieT > 1.5 && !this.cuffedOn) {
+      this.cuffedOn = true;
+      const pa = this.player.an; pa.setMode('idle'); pa.idleStyle = 'none'; pa.cuffed = true; this.player.cuffs.set(true);
+      this.soldier.an.setMode('idle'); this.soldier.an.escort = true;
+      this.audio.cuffs();
+      setTimeout(() => { if (this.state === 'dying') this.say('player', pick(rnd, PLAYER_LINES.cuffed)); }, 350);
+    }
+    if (this.dieT > 3.3 && !this.fadeOut) { this.fadeOut = true; this.emit('fade', true); }
+    if (this.dieT > 3.85) this.enterJail();
   }
   updateIdleEnd(dt) {
+    if (this.inJail) { this.updateJail(dt); return; }
     this.updateCharacters(dt);
     this.applyCam(dt);
   }
@@ -552,9 +663,14 @@ export class Game {
     const streets = CITIES[this.city].streets;
     this.say('soldier', pick(rnd, pool).replace('{street}', pick(rnd, streets)), true);
   }
+  protestPass() {
+    this.closeT = Math.max(0, this.closeT - 4);
+    this.gap = Math.min(this.gap + 3, 16);
+    this.say('soldier', pick(rnd, SOLDIER_LINES.protest), true);
+  }
   say(who, text, radio = false) {
     if (who === 'soldier') { this.soldier.an.talk = 1.4; if (radio) this.audio.radioBeep(); }
-    else this.player.an.talk = 1.0;
+    else if (who === 'player') this.player.an.talk = 1.0;
     this.audio.voice(who, text, radio);
     this.emit('say', who, text);
   }
@@ -564,6 +680,10 @@ export class Game {
     for (let i = this.obstacles.length - 1; i >= 0; i--) {
       const o = this.obstacles[i];
       if (o.vz && this.state !== 'over') { o.z += o.vz * dt; o.obj.position.z = o.z; }
+      if (o.key === 'protest0' || o.key === 'protest1') {
+        o.obj.position.y = Math.abs(Math.sin(performance.now() / 190 + o.z)) * 0.045;
+        if (o.protestRow && !o.chanted && this.state === 'play' && o.z > pz - 55) { o.chanted = true; this.audio.chant(); this.say('crowd', pick(rnd, CROWD_LINES)); }
+      }
       if (o.ped) {
         if (!o.hit) { o.x += o.vx * dt; o.obj.position.x = o.x; o.ped.an.update(dt, Math.abs(o.vx)); if (Math.abs(o.x) > ROAD_HALF + 1.5) o.vx = 0; }
       }
@@ -697,8 +817,7 @@ export class Game {
     this.state = 'over';
     const best = this.commitRun();
     save.stats.caught++; persist();
-    this.player.an.setMode('fall');
-    this.soldier.an.setMode('victory');
+    if (!this.inJail) { this.player.an.setMode('fall'); this.soldier.an.setMode('victory'); }
     this.audio.stopMusic(); this.audio.caught();
     this.emit('over', { run: this.run, level: this.lv, best, objVals: this.objValues(), objDone: this.objDone.slice() });
   }

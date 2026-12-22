@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { P, damp, clamp } from './utils.js';
-import { hairTex, furTex } from './textures.js';
+import { P, damp, clamp, bake } from './utils.js';
+import { hairTex, furTex, textPanelTex } from './textures.js';
 
 /* Character model faces +Z in local space. The game rotates the root to face the run direction (-Z). */
 
@@ -43,7 +43,7 @@ function helix(len, turns, radius, side) {
     const a = t * turns * Math.PI * 2;
     pts.push(new THREE.Vector3(side * (radius * Math.cos(a)), -len * t, radius * Math.sin(a) * 0.8));
   }
-  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.0085, 6, false);
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.0115, 6, false);
 }
 
 function buildHat(head, look) {
@@ -69,6 +69,7 @@ function buildHat(head, look) {
     case 'shtreimel': {
       add(g, new THREE.LatheGeometry([new THREE.Vector2(0, 0.1), new THREE.Vector2(0.09, 0.098), new THREE.Vector2(0.105, 0.05), new THREE.Vector2(0.105, 0)], 24), M('#0a0a0a', 0.5));
       add(g, new THREE.LatheGeometry([new THREE.Vector2(0.1, -0.01), new THREE.Vector2(0.17, -0.005), new THREE.Vector2(0.215, 0.03), new THREE.Vector2(0.21, 0.075), new THREE.Vector2(0.16, 0.098), new THREE.Vector2(0.104, 0.09)], 36), furMat('#5c3a1e'));
+      for (let i = 0; i < 20; i++) { const a = (i / 20) * Math.PI * 2; add(g, G.sphere(0.034, 8, 6), furMat('#5c3a1e'), Math.cos(a) * 0.19, 0.04 + (i % 2) * 0.012, Math.sin(a) * 0.19, 1, 0.85, 1); }
       g.position.y = 0.17;
       break;
     }
@@ -134,6 +135,11 @@ function buildHead(neck, look) {
     add(head, jaw(0.104), bm, 0, 0.104, 0.004, 0.95, 1.1, 1.05);
     const len = look.beard === 'long' ? 0.11 * L : 0.06 * L;
     add(head, G.sphere(0.07, 16, 14), bm, 0, 0.04 - len * 0.6, 0.045, 1.15, 1 + len * 9, 0.85);
+    for (const s of [-1, 1]) {
+      add(head, G.sphere(0.045, 12, 10), bm, s * 0.05, 0.045 - len * 0.3, 0.05, 1, 1 + len * 5, 0.85);
+      add(head, G.cap(0.022, 0.07, 6), bm, s * 0.088, 0.1, 0.02, 1, 1, 0.8);
+    }
+    if (look.beard === 'long') add(head, G.sphere(0.04, 12, 10), bm, 0, -0.03 - len * 1.4, 0.06, 1, 1.6, 0.7);
     const ms = add(head, G.cap(0.014, 0.05, 6), bm, 0, 0.077, 0.096); ms.rotation.z = Math.PI / 2;
   }
   // peyot
@@ -449,10 +455,14 @@ export class Animator {
         else if (s === 'beard') { T.shR = -1.1; T.shRy = 0.5; T.elR = -2.0; T.shRz = -0.1; T.headRX = Math.sin(t * 1.5) * 0.06 - 0.05; T.bodyRX = 0.05; }
         else if (s === 'read') { T.shL = -0.8; T.elL = -1.6; T.shLy = -0.3; T.headRX = 0.35; T.bodyRX = 0.08 + Math.sin(t * 3.5) * 0.05; }
         else if (s === 'bless') { T.shR = -1.9; T.shRz = -0.4; T.elR = -0.5; T.headRY = Math.sin(t * 0.8) * 0.3; T.bodyRX = Math.sin(t * 2) * 0.03; }
+        else if (s === 'protest') { const k = Math.sin(t * 5); T.shR = -2.75 - k * 0.15; T.shRz = 0.1; T.elR = -0.25; T.shL = -2.3; T.shLz = -0.3; T.elL = -1.2 - k * 0.3; T.headRX = -0.12; T.bodyY = 0.95 + Math.abs(k) * 0.02; }
+        else if (s === 'protestSign') { T.shL = -2.65; T.shLz = -0.22; T.elL = -0.3; T.shR = -2.65; T.shRz = 0.22; T.elR = -0.3; T.headRX = -0.1; }
         else if (s === 'radio') { T.shL = -1.6; T.shLz = 0.25; T.elL = -2.3; T.shLy = -0.5; T.headRY = 0.25; T.shR = 0.1; }
         lambda = 8;
       }
     }
+    if (this.cuffed) { T.shL = 0.55; T.shR = 0.55; T.elL = -1.0; T.elR = -1.0; T.shLz = -0.14; T.shRz = 0.14; T.shLy = 0; T.shRy = 0; }
+    if (this.escort) { T.shR = -1.25; T.elR = -0.35; T.shRz = 0.3; T.shRy = 0; }
     const c = this.cur; const P_ = this.ch.parts;
     for (const j of JOINTS) c[j] = damp(c[j], T[j], lambda, dt);
     P_.body.position.y = c.bodyY; P_.body.position.z = c.bodyZ; P_.body.rotation.x = c.bodyRX; P_.body.rotation.z = c.bodyRZ;
@@ -482,6 +492,58 @@ const PED_LOOKS = [
   () => ({ skin: '#efc7a8', hair: '#3a2416', beard: 'none', peyot: 'none', hat: null, shirt: ['#2a3550', '#5a5a62', '#3c2a3a', '#1f3a3a'][Math.random() * 4 | 0], jacket: 'none', pants: '#222', skirt: ['#1d2540', '#2a2a2e', '#3a3040'][Math.random() * 3 | 0], tzitzit: false, height: 0.95, build: 0.9, age: 1, scarf: true }),
   () => ({ skin: '#d9a47c', hair: '#141010', beard: 'trim', beardColor: '#141010', peyot: 'none', hat: 'fedoraNarrow', hatColor: '#111', shirt: '#fff', jacket: 'suit', jacketColor: '#151515', pants: '#151515', tzitzit: false, height: 1, build: 1, age: 1 }),
 ];
+/* Black-clad Haredi / Hasidic protesters */
+const PROTEST_LOOKS = [
+  () => ({ skin: '#f1c9a6', hair: '#1c120c', beard: 'full', beardColor: '#2a1a10', beardLen: 1, peyot: 'curly', peyotLen: 0.22, hat: 'hasidic', hatColor: '#0b0b0b', shirt: '#fff', jacket: 'rekel', jacketColor: '#0b0b0b', coatLen: 0.6, gartel: true, pants: '#0d0d0d', height: 1, build: 1, age: 1 }),
+  () => ({ skin: '#e8b98f', hair: '#2a1a10', beard: 'full', beardColor: '#3a2616', peyot: 'short', hat: 'fedora', hatColor: '#111', shirt: '#fff', jacket: 'frock', jacketColor: '#101012', coatLen: 0.6, pants: '#111', glasses: true, height: 1.02, build: 1.05, age: 1 }),
+  () => ({ skin: '#f5d2b4', hair: '#7a4a22', beard: 'none', peyot: 'curly', peyotLen: 0.2, hat: 'hasidic', hatColor: '#0d0d0d', shirt: '#fff', jacket: 'rekel', jacketColor: '#0b0b0b', coatLen: 0.55, pants: '#101010', height: 0.95, build: 0.92, age: 0 }),
+  () => ({ skin: '#e3b08c', hair: '#9a9a96', beard: 'long', beardColor: '#b8b8b2', peyot: 'curly', peyotLen: 0.18, hat: 'shtreimel', hatColor: '#0c0c0c', shirt: '#fff', jacket: 'bekishe', jacketColor: '#0a0a0d', coatLen: 0.7, gartel: true, pants: '#0d0d0d', socks: '#fff', glasses: true, height: 0.97, build: 1.08, age: 2 }),
+  () => ({ skin: '#ecc19c', hair: '#2a1a10', beard: 'trim', beardColor: '#2a1a10', peyot: 'tucked', hat: 'fedora', hatColor: '#121212', shirt: '#fff', jacket: 'suit', jacketColor: '#141414', pants: '#141414', tzitzit: true, height: 1, build: 1, age: 0 }),
+];
+PED_LOOKS.push(PROTEST_LOOKS[0], PROTEST_LOOKS[2]);
+const PROTEST_SIGNS = [['נמות', 'ולא נתגייס'], ['לא', 'נתגייס!'], ['תורתו', 'אומנותו'], ['גיוס', '= גזירה'], ['אנחנו', 'לא הולכים!'], ['התורה', 'תגן עלינו']];
+const signMats = new Map();
+function signMat(i) {
+  if (!signMats.has(i)) signMats.set(i, new THREE.MeshStandardMaterial({ map: textPanelTex(PROTEST_SIGNS[i], { w: 384, h: 240, bg: '#fbfbf4', fg: '#111', border: '#b3121f' }), roughness: 0.7, side: THREE.DoubleSide }));
+  return signMats.get(i);
+}
+/** A static, baked group of protesters holding signs. Faces +Z. */
+export function makeProtestGroup(n = 3, seed = 0) {
+  const g = new THREE.Group();
+  const stick = M('#8a6a44', 0.8);
+  for (let i = 0; i < n; i++) {
+    const look = PROTEST_LOOKS[(seed + i * 2) % PROTEST_LOOKS.length]();
+    look.eyes = '#2a1a10'; look.brow = 1.1; look.beardColor = look.beardColor || look.hair;
+    const ch = buildCharacter(look);
+    const two = (i + seed) % 2 === 0;
+    const an = new Animator(ch); an.setMode('idle'); an.idleStyle = two ? 'protestSign' : 'protest';
+    for (let k = 0; k < 14; k++) an.update(0.5, 0);
+    ch.root.position.set((i - (n - 1) / 2) * 0.62, 0, (i % 2) * 0.35 - 0.15);
+    ch.root.rotation.y = (i - (n - 1) / 2) * 0.12;
+    g.add(ch.root);
+    g.updateMatrixWorld(true);
+    const hr = new THREE.Vector3(), hl = new THREE.Vector3();
+    ch.parts.handR.getWorldPosition(hr); ch.parts.handL.getWorldPosition(hl);
+    const si = (seed * 3 + i) % PROTEST_SIGNS.length;
+    if (two) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.82, 0.52), signMat(si));
+      m.position.set((hr.x + hl.x) / 2, Math.max(hr.y, hl.y) + 0.2, Math.max(hr.z, hl.z) + 0.04); g.add(m);
+    } else {
+      const s = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.85, 6), stick); s.position.set(hr.x, hr.y + 0.32, hr.z); g.add(s);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.44), signMat(si)); m.position.set(hr.x, hr.y + 0.85, hr.z + 0.02); g.add(m);
+    }
+  }
+  return { obj: bake(g), w: 1.9, len: 1.0, h: 2.2, kind: 'block' };
+}
+/** Handcuffs on a character's wrists (hidden until set(true)). */
+export function attachCuffs(ch) {
+  const m = M('#c9ccd2', 0.25, 0.9);
+  const ring = (hand) => { const r = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.012, 8, 18), m); r.rotation.x = Math.PI / 2; r.position.set(0, 0.02, 0); hand.add(r); return r; };
+  const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.16, 6), m); chain.rotation.z = Math.PI / 2; chain.position.set(-0.08, 0.02, 0); ch.parts.handL.add(chain);
+  const parts = [ring(ch.parts.handL), ring(ch.parts.handR), chain];
+  parts.forEach((x) => { x.visible = false; x.castShadow = true; });
+  return { set(v) { parts.forEach((x) => { x.visible = v; }); } };
+}
 export function randomPedestrian() {
   const look = PED_LOOKS[(Math.random() * PED_LOOKS.length) | 0]();
   look.eyes = '#2a1a10'; look.brow = 1; look.beardColor = look.beardColor || look.hair;

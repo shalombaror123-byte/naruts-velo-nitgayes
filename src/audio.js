@@ -49,6 +49,11 @@ export class AudioSys {
       this.master.connect(comp); comp.connect(c.destination);
       this.musicBus = c.createGain(); this.musicBus.gain.value = this.s.music ? 0.32 : 0; this.musicBus.connect(this.master);
       this.sfxBus = c.createGain(); this.sfxBus.gain.value = this.s.sfx ? 0.8 : 0; this.sfxBus.connect(this.master);
+      // echo send (street echo for protest chants, jail clang)
+      this.echoIn = c.createGain(); const dl = c.createDelay(1); dl.delayTime.value = 0.27;
+      const fb = c.createGain(); fb.gain.value = 0.42; const wet = c.createGain(); wet.gain.value = 0.6;
+      const elp = c.createBiquadFilter(); elp.type = 'lowpass'; elp.frequency.value = 2600;
+      this.echoIn.connect(dl); dl.connect(elp); elp.connect(fb); fb.connect(dl); elp.connect(wet); wet.connect(this.sfxBus);
       // shared noise buffer
       const len = c.sampleRate * 2; this.noise = c.createBuffer(1, len, c.sampleRate);
       const d = this.noise.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
@@ -197,6 +202,51 @@ export class AudioSys {
     [deg(4), deg(3), deg(1), deg(0) - 12].forEach((m, i) => { const o = c.createOscillator(), g = c.createGain(); o.type = 'square'; o.frequency.value = mtof(m); const lp = c.createBiquadFilter(); lp.frequency.value = 1500; o.connect(lp); lp.connect(g); g.connect(this.sfxBus); const tt = t + i * 0.22; g.gain.setValueAtTime(0.0001, tt); g.gain.exponentialRampToValueAtTime(0.12, tt + 0.02); g.gain.exponentialRampToValueAtTime(0.001, tt + (i === 3 ? 0.9 : 0.24)); o.start(tt); o.stop(tt + 1); });
   }
   objective() { this.collect(5); }
+  /** Crowd chant "נ-מות ו-לא נת-גיי-יס" synthesized with formants, sent through the echo. */
+  chant() {
+    if (!this.ok()) return;
+    const c = this.ctx, t0 = c.currentTime + 0.05;
+    const V = { a: [750, 1200], u: [350, 800], e: [500, 1750], o: [480, 880], i: [300, 2200] };
+    const syl = [['a', 0, 0.22], ['u', 0.26, 0.34], ['e', 0.7, 0.18], ['o', 0.9, 0.34], ['i', 1.34, 0.2], ['a', 1.56, 0.22], ['e', 1.8, 0.5]];
+    const out = c.createGain(); out.gain.value = 0.5; out.connect(this.sfxBus); out.connect(this.echoIn);
+    for (let rep = 0; rep < 2; rep++) {
+      const tr = t0 + rep * 2.6;
+      for (const [v, at, dur] of syl) {
+        const t = tr + at;
+        this.noiseHit(out, t, { dur: 0.06, type: 'bandpass', freq: 2500, q: 1, peak: 0.12 });
+        for (let k = 0; k < 7; k++) {
+          const o = c.createOscillator(); o.type = 'sawtooth';
+          const f = 118 * (0.85 + Math.random() * 0.5) * (v === 'e' && at > 1.7 ? 0.9 : 1);
+          o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * 0.94, t + dur);
+          o.detune.value = (Math.random() - 0.5) * 40;
+          const g = c.createGain();
+          const st = t + Math.random() * 0.05;
+          g.gain.setValueAtTime(0.0001, st); g.gain.exponentialRampToValueAtTime(0.05, st + 0.04); g.gain.setValueAtTime(0.05, st + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, st + dur + 0.06);
+          for (const [fi, fq] of [[V[v][0], 6], [V[v][1], 8]]) { const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = fi; bp.Q.value = fq; o.connect(bp); bp.connect(g); }
+          g.connect(out); o.start(st); o.stop(st + dur + 0.1);
+        }
+      }
+    }
+  }
+  cuffs() {
+    if (!this.ok()) return;
+    const c = this.ctx, t0 = c.currentTime;
+    for (let i = 0; i < 2; i++) {
+      const t = t0 + i * 0.2;
+      this.noiseHit(this.sfxBus, t, { dur: 0.035, type: 'highpass', freq: 5000, peak: 0.45 });
+      for (const f of [2900, 4300]) { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; o.connect(g); g.connect(this.sfxBus); g.gain.setValueAtTime(0.08, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12); o.start(t); o.stop(t + 0.14); }
+    }
+  }
+  gate() {
+    if (!this.ok()) return;
+    const c = this.ctx, t = c.currentTime;
+    const out = c.createGain(); out.gain.value = 1; out.connect(this.sfxBus); out.connect(this.echoIn);
+    this.noiseHit(out, t, { dur: 0.25, type: 'lowpass', freq: 1800, peak: 0.5 });
+    for (const [f, a] of [[180, 0.16], [427, 0.12], [693, 0.09], [1130, 0.06], [1720, 0.04]]) {
+      const o = c.createOscillator(), g = c.createGain(); o.type = 'triangle'; o.frequency.value = f; o.connect(g); g.connect(out);
+      g.gain.setValueAtTime(a, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.4); o.start(t); o.stop(t + 1.5);
+    }
+  }
   fanfare() {
     if (!this.ok()) return; const c = this.ctx, t = c.currentTime + 0.1;
     [0, 2, 4, 7, 4, 7].forEach((d, i) => { const o = c.createOscillator(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.value = mtof(deg(d) + 12); const lp = c.createBiquadFilter(); lp.frequency.value = 2600; o.connect(lp); lp.connect(g); g.connect(this.sfxBus); const tt = t + i * 0.13; const dur = i === 5 ? 0.8 : 0.14; g.gain.setValueAtTime(0.0001, tt); g.gain.exponentialRampToValueAtTime(0.14, tt + 0.02); g.gain.exponentialRampToValueAtTime(0.001, tt + dur); o.start(tt); o.stop(tt + dur + 0.05); });
@@ -214,7 +264,7 @@ export class AudioSys {
     g.gain.setValueAtTime(0.0001, t + 0.22); g.gain.exponentialRampToValueAtTime(0.08, t + 0.23); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.33); o.start(t + 0.2); o.stop(t + 0.35);
   }
   voice(who, text, radio) {
-    if (!this.s.voice || !('speechSynthesis' in window)) return;
+    if (!text || !this.s.voice || !('speechSynthesis' in window)) return;
     const he = HEB.test(text);
     const lang = he ? 'he' : 'en';
     const v = this.voices.find((x) => x.lang && x.lang.toLowerCase().startsWith(lang === 'he' ? 'he' : 'en-us')) || this.voices.find((x) => x.lang && x.lang.toLowerCase().startsWith(lang));
@@ -222,7 +272,7 @@ export class AudioSys {
     if (who === 'soldier') speechSynthesis.cancel(); else if (speechSynthesis.speaking) return;
     const u = new SpeechSynthesisUtterance(text.replace(/[!?.]/g, (m) => m));
     u.voice = v; u.lang = v.lang;
-    u.pitch = who === 'soldier' ? 0.7 : 1.35; u.rate = who === 'soldier' ? 1.15 : 1.25; u.volume = this.s.sfx ? 0.9 : 0.6;
+    u.pitch = who === 'soldier' ? 0.7 : who === 'player' ? 1.35 : 0.95; u.rate = who === 'soldier' ? 1.15 : who === 'crowd' ? 1.0 : 1.2; u.volume = this.s.sfx ? 0.9 : 0.6;
     speechSynthesis.speak(u);
   }
   onEnter() { if (this.pendingMode) { const m = this.pendingMode; this.pendingMode = null; this.startMusic(m); } }

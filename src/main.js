@@ -68,7 +68,7 @@ const A = ui.a = {
   pause: () => { if (game.state === 'play' || game.state === 'intro') { game.paused = true; audio.stopMusic(); ui.pause(); } },
   resume: () => { game.paused = false; audio.startRunMusic(); ui.resumeHud(); last = performance.now(); },
   restart: () => { game.paused = false; A.play(); },
-  toMenu: () => { game.paused = false; if (game.state === 'play' || game.state === 'intro' || game.state === 'dying') game.commitRun(); game.setCharacter(save.selected); game.menuPose(); audio.startMenuMusic(); ui.menu(); },
+  toMenu: () => { game.paused = false; if (game.state === 'play' || game.state === 'intro' || game.state === 'dying' || game.state === 'jail') game.commitRun(); game.setCharacter(save.selected); game.menuPose(); audio.startMenuMusic(); ui.menu(); },
   settingsChanged: (q) => {
     audio.apply();
     if (q) { quality = pickQuality(); pixelCap = quality === 'low' ? 1.25 : 2; resize(); world.sun.shadow.mapSize.set(quality === 'low' ? 1024 : 2048, quality === 'low' ? 1024 : 2048); if (world.sun.shadow.map) { world.sun.shadow.map.dispose(); world.sun.shadow.map = null; } }
@@ -81,6 +81,7 @@ game.on.say = (who, text) => ui.bubble(who, text);
 game.on.collect = (type, v) => ui.pop(type, v);
 game.on.objective = (i) => ui.objectiveDone(i, game.lv);
 game.on.warn = () => ui.warn();
+game.on.fade = (v) => ui.fade(v);
 game.on.over = (r) => setTimeout(() => ui.gameOver(r), 250);
 game.on.complete = (r) => setTimeout(() => ui.levelComplete(r), 500);
 
@@ -138,4 +139,4 @@ async function boot() {
   ui.loading(false);
 }
 boot();
-window.__game = game; window.__save = save; window.__renderer = renderer; window.__scene = scene;
+window.__game = game; window.__A = A; window.__save = save; window.__renderer = renderer; window.__scene = scene;
