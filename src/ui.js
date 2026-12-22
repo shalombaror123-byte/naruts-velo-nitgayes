@@ -254,7 +254,7 @@ export class UI {
   }
   bubble(who, text) {
     const host = this.h ? this.h.bubbles : this.layers.toast;
-    const b = h('div', { class: 'bubble ' + who, dir: /[\u0590-\u05FF]/.test(text) ? 'rtl' : 'ltr' }, who === 'soldier' ? h('span', { class: 'who' }, icon('radio'), 'החייל') : h('span', { class: 'who' }, { player: 'אתה', crowd: 'המפגינים', inmate: 'עציר' }[who] || who), h('span', { class: 'tx' }, text));
+    const b = h('div', { class: 'bubble ' + who, dir: /[\u0590-\u05FF]/.test(text) ? 'rtl' : 'ltr' }, who === 'soldier' ? h('span', { class: 'who' }, icon('radio'), 'החייל') : h('span', { class: 'who' }, { player: 'אתה', crowd: 'המפגינים', inmate: 'עציר', police: 'משטרה' }[who] || who), h('span', { class: 'tx' }, text));
     host.querySelectorAll('.bubble.' + who).forEach((x) => x.remove());
     host.append(b); setTimeout(() => b.classList.add('out'), 2600); setTimeout(() => b.remove(), 3000);
   }

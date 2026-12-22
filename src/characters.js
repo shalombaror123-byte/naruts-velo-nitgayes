@@ -117,10 +117,19 @@ function buildHat(head, look) {
       add(g, new THREE.SphereGeometry(0.1, 20, 8, 0, Math.PI * 2, 0, Math.PI * 0.32), M('#111', 0.8), 0, -0.07, -0.02);
       break;
     }
-    case 'cap': {
+    case 'cap': case 'policeCap': {
+      if (look.hat === 'policeCap') g.position.y += 0.018;
       add(g, new THREE.SphereGeometry(0.116, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), hm, 0, -0.06, 0, 1, 0.75, 1.05);
       const visor = add(g, new THREE.CylinderGeometry(0.11, 0.11, 0.012, 20, 1, false, -Math.PI / 2.4, Math.PI / 1.2), hm, 0, -0.055, 0.05);
       visor.scale.set(1, 1, 1.15);
+      if (look.hat === 'policeCap') add(g, G.cyl(0.022, 0.022, 0.006, 14), M('#d8b44a', 0.3, 0.85), 0, -0.02, 0.112).rotation.x = Math.PI / 2 - 0.35;
+      break;
+    }
+    case 'beret': {
+      const bm = M(look.hatColor, 0.95);
+      add(g, G.sphere(0.125, 22, 12), bm, -0.018, 0.012, -0.005, 1.04, 0.4, 1.0).rotation.z = 0.2;
+      add(g, G.cyl(0.088, 0.09, 0.022, 24, true), M('#15150f', 0.7), 0, -0.018, 0);
+      add(g, G.cyl(0.017, 0.017, 0.006, 12), M('#c9a54a', 0.35, 0.8), 0.05, 0.0, 0.11).rotation.x = Math.PI / 2 - 0.25;
       break;
     }
     default: break;
@@ -289,7 +298,31 @@ export function buildCharacter(look) {
     const bm = M('#050505', 0.3);
     for (let i = 0; i < 3; i++) add(torso, G.sphere(0.008, 6, 6), bm, 0.03, 0.12 + i * 0.08, 0.138);
   }
-  if (look.soldier) {
+  if (look.soldier && look.uniform) {
+    // police / border-police duty uniform
+    const dk = M('#111214', 0.55);
+    const shirtDark = M('#' + new THREE.Color(look.shirt).multiplyScalar(0.78).getHexString(), 0.85);
+    add(body, G.cyl(0.178, 0.178, 0.06, 22, true), dk, 0, 0.06, 0, 1.0, 1, 0.78);
+    for (const a of [0.45, Math.PI - 0.45, Math.PI + 0.9, -0.9]) {
+      const pch = add(body, new RoundedBoxGeometry(0.07, 0.08, 0.045, 2, 0.008), dk, Math.cos(a) * 0.182, 0.055, Math.sin(a) * 0.145);
+      pch.rotation.y = Math.PI / 2 - a;
+    }
+    add(body, new THREE.BoxGeometry(0.05, 0.04, 0.012), M('#9a9a9a', 0.3, 0.8), 0, 0.06, 0.142);
+    for (const s of [-1, 1]) {
+      add(torso, new THREE.BoxGeometry(0.075, 0.085, 0.012), shirtDark, s * 0.072, 0.4, 0.112).rotation.x = -0.12;
+      add(torso, new THREE.BoxGeometry(0.08, 0.025, 0.016), shirtDark, s * 0.072, 0.445, 0.116).rotation.x = -0.12;
+      add(torso, new THREE.BoxGeometry(0.075, 0.014, 0.11), shirtDark, s * 0.15, 0.548, 0, 1, 1, 1).rotation.z = s * -0.38;
+    }
+    add(torso, new THREE.BoxGeometry(0.07, 0.018, 0.008), M('#0d0d0d', 0.5), -0.072, 0.475, 0.117).rotation.x = -0.12;
+    add(torso, new THREE.BoxGeometry(0.05, 0.006, 0.009), M('#e8e2b0', 0.5), -0.072, 0.475, 0.121).rotation.x = -0.12;
+    if (look.uniform === 'police') {
+      const badge = add(torso, new THREE.CylinderGeometry(0.024, 0.02, 0.006, 6), M('#d8b44a', 0.3, 0.85), 0.072, 0.48, 0.117);
+      badge.rotation.x = Math.PI / 2 - 0.12;
+      add(torso, new RoundedBoxGeometry(0.035, 0.05, 0.022, 2, 0.006), dk, 0.115, 0.505, 0.1).rotation.x = -0.2;
+    } else {
+      add(torso, new THREE.BoxGeometry(0.06, 0.018, 0.008), M('#1d2a14', 0.6), 0.072, 0.475, 0.117).rotation.x = -0.12;
+    }
+  } else if (look.soldier) {
     // tactical vest + pouches
     const vestM = M('#4a4f30', 0.9);
     add(torso, G.cyl(0.19, 0.18, 0.34, 22, false), vestM, 0, 0.32, 0, 1.03, 1, 0.76);
@@ -324,7 +357,12 @@ export function buildCharacter(look) {
     add(sh, G.sphere(sl + 0.01, 12, 10), sleeveM, 0, 0, 0);
     add(sh, limb(sl, 0.2), sleeveM);
     const el = pivot(sh, 0, -0.285, 0);
-    add(el, limb(sl * 0.88, 0.17), look.soldier ? skin : sleeveM);
+    add(el, limb(sl * 0.88, 0.17), look.soldier && !look.longSleeve ? skin : sleeveM);
+    if (look.uniform) {
+      const pc = look.uniform === 'police' ? ['#2a4a8a', '#e9e2c0'] : ['#3a4a22', '#d6b43a'];
+      add(sh, new THREE.BoxGeometry(0.012, 0.075, 0.06), M(pc[0], 0.7), s * (sl + 0.004), -0.07, 0);
+      add(sh, new THREE.BoxGeometry(0.014, 0.03, 0.03), M(pc[1], 0.6), s * (sl + 0.006), -0.065, 0);
+    }
     if (!look.soldier) add(el, G.cyl(0.042, 0.042, 0.03, 12), coat ? shirt : shirt, 0, -0.225, 0);
     const hand = pivot(el, 0, -0.26, 0.0);
     add(hand, G.sphere(0.042, 12, 10), skin, 0, -0.02, 0, 0.75, 1.15, 0.6);
@@ -520,6 +558,8 @@ export class Animator {
     if (this.cuffed) { T.shL = 0.55; T.shR = 0.55; T.elL = -1.0; T.elR = -1.0; T.shLz = -0.14; T.shRz = 0.14; T.shLy = 0; T.shRy = 0; }
     if (this.push) { T.shL = -0.95; T.shR = -0.95; T.elL = -0.6; T.elR = -0.6; T.shLz = 0.04; T.shRz = -0.04; T.shLy = 0; T.shRy = 0; T.torsoRY *= 0.3; }
     if (this.escort) { T.shR = -1.25; T.elR = -0.35; T.shRz = 0.3; T.shRy = 0; }
+    if (this.grab === 1) { T.shL = -0.7; T.shLz = -0.45; T.shLy = 0; T.elL = -0.85; }
+    else if (this.grab === -1) { T.shR = -0.7; T.shRz = 0.45; T.shRy = 0; T.elR = -0.85; }
     const c = this.cur; const P_ = this.ch.parts;
     for (const j of JOINTS) c[j] = damp(c[j], T[j], lambda, dt);
     P_.body.position.y = c.bodyY; P_.body.position.z = c.bodyZ; P_.body.rotation.x = c.bodyRX; P_.body.rotation.z = c.bodyRZ;
@@ -557,6 +597,8 @@ const PROTEST_LOOKS = [
   () => ({ skin: '#e3b08c', hair: '#9a9a96', beard: 'long', beardColor: '#b8b8b2', peyot: 'curly', peyotLen: 0.18, hat: 'shtreimel', hatColor: '#0c0c0c', shirt: '#fff', jacket: 'bekishe', jacketColor: '#0a0a0d', coatLen: 0.7, gartel: true, pants: '#0d0d0d', socks: '#fff', glasses: true, height: 0.97, build: 1.08, age: 2 }),
   () => ({ skin: '#ecc19c', hair: '#2a1a10', beard: 'trim', beardColor: '#2a1a10', peyot: 'tucked', hat: 'fedora', hatColor: '#121212', shirt: '#fff', jacket: 'suit', jacketColor: '#141414', pants: '#141414', tzitzit: true, height: 1, build: 1, age: 0 }),
 ];
+export const RED_PROTESTER_LOOK = { skin: '#f3cbb0', hair: '#a8532a', beard: 'full', beardColor: '#b45e2e', beardLen: 1.25, peyot: 'curly', peyotLen: 0.2, hat: 'kippah', shirt: '#fbfbf8', jacket: 'suit', jacketColor: '#121214', pants: '#121212', tzitzit: true, eyes: '#4a6a7a', brow: 1.2, nose: 1.1, height: 1.0, build: 0.95, age: 0 };
+PROTEST_LOOKS.push(() => ({ ...RED_PROTESTER_LOOK }));
 PED_LOOKS.push(PROTEST_LOOKS[0], PROTEST_LOOKS[2]);
 const PROTEST_SIGNS = [['נמות', 'ולא נתגייס'], ['לא', 'נתגייס!'], ['תורתו', 'אומנותו'], ['גיוס', '= גזירה'], ['אנחנו', 'לא הולכים!'], ['התורה', 'תגן עלינו']];
 const signMats = new Map();

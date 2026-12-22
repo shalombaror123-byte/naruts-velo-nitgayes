@@ -219,3 +219,5 @@ span.bk.sm { width: 20px; height: 24px; } span.bk.lg { width: 60px; height: 74px
 .bubble.inmate { background: #f4ecd6; align-self: flex-start; } .bubble.inmate .who { background: #6b4a2c; }
 .fade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .45s ease; z-index: 8; }
 .fade.on { opacity: 1; }
+
+.bubble.police { background: #dde4f2; align-self: flex-end; } .bubble.police .who { background: #1f2a44; }

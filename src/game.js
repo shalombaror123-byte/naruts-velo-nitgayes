@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { buildCharacter, Animator, randomPedestrian, makeProtestGroup, attachCuffs } from './characters.js';
-import { charById, SOLDIER_LOOK, getLevel, BOOKS, BOOK_ORDER, RARE, SOLDIER_LINES, PLAYER_LINES, CROWD_LINES, INMATE_LINES, objectiveValue, CITIES } from './data.js';
+import { buildCharacter, Animator, randomPedestrian, makeProtestGroup, attachCuffs, RED_PROTESTER_LOOK } from './characters.js';
+import { charById, SOLDIER_LOOK, POLICE_LOOK, MAGAV_LOOK, POLICE_LINES, getLevel, BOOKS, BOOK_ORDER, RARE, SOLDIER_LINES, PLAYER_LINES, CROWD_LINES, INMATE_LINES, objectiveValue, CITIES } from './data.js';
 import * as PR from './props.js';
 import * as T from './textures.js';
 import { clamp, damp, lerp, smooth, pick } from './utils.js';
@@ -88,12 +88,39 @@ export class Game {
     const ch = buildCharacter(SOLDIER_LOOK);
     const an = new Animator(ch, { stride: 1.05, lean: 0.24, bounce: 0.08, arms: 1.05 }); an.idleStyle = 'radio';
     this.soldier = { ch, an }; this.root.add(ch.root);
+    const mk = (look, side, dz) => {
+      const c = buildCharacter(look);
+      const a = new Animator(c, { stride: 1.0, lean: 0.22, bounce: 0.075, arms: 1.0 }); a.idleStyle = 'radio';
+      c.root.visible = false; this.root.add(c.root);
+      return { ch: c, an: a, side, dz };
+    };
+    this.cops = [mk(POLICE_LOOK, 1, 1.5), mk(MAGAV_LOOK, -1, 2.6)];
+  }
+  copX(c, x) { return clamp(x + c.side * 1.15, -ROAD_HALF + 0.4, ROAD_HALF - 0.4); }
+  resetCops(vis) {
+    const sr = this.soldier.ch.root;
+    for (const c of this.cops) {
+      c.ch.root.visible = vis; c.an.grab = 0; c.an.idleStyle = 'radio'; c.an.setMode('idle');
+      c.ch.root.position.set(this.copX(c, sr.position.x), 0, sr.position.z + c.dz); c.ch.root.rotation.set(0, sr.rotation.y, 0);
+    }
+  }
+  followCops(dt, speed, mode) {
+    const sr = this.soldier.ch.root;
+    for (const c of this.cops) {
+      const r = c.ch.root, tz = sr.position.z + c.dz;
+      r.visible = sr.visible || (this.gap + c.dz < 14 && this.state !== 'menu');
+      r.position.x = damp(r.position.x, this.copX(c, sr.position.x), 3, dt); r.position.z = tz;
+      r.position.y = damp(r.position.y, this.supportAt(r.position.x, tz, 5), 10, dt);
+      r.rotation.set(0, sr.rotation.y, 0);
+      if (mode) c.an.setMode(mode);
+      c.an.update(dt, speed);
+    }
   }
 
   /* ---------------- menu ---------------- */
   menuPose(spin = false) {
     this.state = 'menu';
-    this.ensureSoldier(); this.soldier.ch.root.visible = false;
+    this.ensureSoldier(); this.soldier.ch.root.visible = false; this.resetCops(false);
     const r = this.player.ch.root; r.position.set(0, 0, START_Z - 7); r.rotation.set(0, Math.PI + 0.35, 0);
     this.player.an.setMode('idle'); this.player.ch.root.visible = true;
     this.menuSpin = spin;
@@ -136,12 +163,13 @@ export class Game {
     this.closeT = 0; this.gap = 4.5; this.sx = 1.05; this.sOff = 1.05;
     this.spawnZ = START_Z - 45; this.bookZ = START_Z - 30; this.occ = [Infinity, Infinity, Infinity];
     this.lineT = 4; this.farT = 0;
-    this.cuffedOn = false; this.fadeOut = false; this.caughtSaid = false;
+    this.cuffedOn = false; this.fadeOut = false; this.caughtSaid = false; this.copSaid2 = false;
     this.state = 'intro'; this.introT = 0; this.paused = false;
     const pr = this.player.ch.root; pr.position.set(0, 0.0, START_Z + 3.0); pr.rotation.set(0, Math.PI, 0); pr.visible = true;
     this.player.an.setMode('sit');
     const sr = this.soldier.ch.root; sr.visible = true; sr.position.set(2.6, 0, START_Z + 7.4); sr.rotation.set(0, Math.PI, 0);
     this.soldier.an.setMode('idle'); this.soldier.an.idleStyle = 'radio';
+    this.resetCops(true); this.copSaid = false;
     this.camera.position.set(1.7, 1.9, START_Z - 4.2); this.camPos.copy(this.camera.position);
     this.camLook.set(0, 1.0, START_Z + 3);
     this.introSaid = 0;
@@ -353,6 +381,8 @@ export class Game {
       pa.update(dt, 0);
       pr.position.y = pa.mode === 'sit' ? -0.0 : 0;
     }
+    if (t > 2.7 && !this.copSaid) { this.copSaid = true; this.say('police', pick(rnd, POLICE_LINES.start)); }
+    this.followCops(dt, sa.mode === 'run' ? Math.max(p.speed, 6) : sa.mode === 'walk' ? 1.8 : 0, sa.mode === 'catch' ? 'idle' : sa.mode);
     this.camera.position.copy(this.camPos); this.camera.lookAt(this.camLook);
     this.pShadow.position.set(pr.position.x, 0.03, pr.position.z);
   }
@@ -420,7 +450,7 @@ export class Game {
   /* ---------------- capture cutscene: jail ---------------- */
   inmate(id) {
     if (!this.inmateMap[id]) {
-      const c = charById(id);
+      const c = id === 'redProtester' ? { look: RED_PROTESTER_LOOK, run: {} } : charById(id);
       const ch = buildCharacter(c.look);
       const an = new Animator(ch, c.run);
       this.root.add(ch.root);
@@ -439,7 +469,8 @@ export class Game {
     pa.cuffed = true; pa.idleStyle = 'none'; this.player.cuffs.set(true); sa.escort = true; sa.idleStyle = 'none';
     this.soldier.ch.root.visible = true; this.player.ch.root.visible = true;
     for (const m of this.inmates) m.ch.root.visible = false;
-    const ids = ['hasidicMan', 'rabbi', 'olderHaredi', 'hasidicBochur'].filter((id) => id !== this.player.id).slice(0, 3);
+    const ids = ['redProtester', ...['hasidicMan', 'rabbi', 'olderHaredi'].filter((id) => id !== this.player.id)].slice(0, 3);
+    for (const [i, c] of this.cops.entries()) { c.ch.root.visible = true; c.an.grab = i ? -1 : 1; c.an.idleStyle = 'none'; c.an.setMode('walk'); }
     const spots = [[1.5, -3.5, 0, 'sit'], [0.95, -2.2, -0.6, 'read'], [-1.7, -3.3, Math.PI, 'shuckel']];
     ids.forEach((id, i) => {
       const m = this.inmate(id); const [x, z, ry, st] = spots[i];
@@ -456,7 +487,7 @@ export class Game {
     for (const m of this.inmates) m.ch.root.visible = false;
     this.inJail = false;
     if (this.player) { this.player.an.cuffed = false; this.player.an.idleStyle = this.player.def.idle; this.player.cuffs.set(false); }
-    if (this.soldier) { this.soldier.an.escort = false; this.soldier.an.idleStyle = 'radio'; }
+    if (this.soldier) { this.soldier.an.escort = false; this.soldier.an.idleStyle = 'radio'; for (const c of this.cops) { c.an.grab = 0; c.an.idleStyle = 'radio'; } }
     if (this.pShadow) this.pShadow.visible = true;
   }
   jailCam(snap) {
@@ -489,6 +520,29 @@ export class Game {
     if (t < 2.4) { if (sa.mode !== 'walk') sa.setMode('walk'); } else if (sa.mode !== 'idle') { sa.setMode('idle'); }
     if (t > 2.6) sa.escort = false;
     pa.update(dt, pMove ? 1.4 : 0); sa.update(dt, t < 2.4 ? 1.4 : 0);
+    const ry = pr.rotation.y, lx = Math.cos(ry), lz = -Math.sin(ry);
+    const STAND = [[2.2, 1.9], [-3.3, 1.2]];
+    this.cops.forEach((c, i) => {
+      const r = c.ch.root, sgn = i ? 1 : -1;
+      const hx = px + sgn * 0.48 * lx, hz = pz + sgn * 0.48 * lz;
+      if (t < 2.4) {
+        const ox2 = r.position.x, oz2 = r.position.z;
+        r.position.set(hx, 0, z0 + hz);
+        if (dt === 0) r.rotation.set(0, ry, 0); else face(r, r.position.x - ox2, r.position.z - oz2, ry, 8);
+        if (c.an.mode !== 'walk') c.an.setMode('walk');
+      } else {
+        c.an.grab = 0;
+        const k = ease(2.5, 4.2, t);
+        if (c.from === undefined || t < 2.45) c.from = [r.position.x - z0 * 0, r.position.z - z0];
+        const ox2 = r.position.x, oz2 = r.position.z;
+        r.position.set(lerp(c.from[0], STAND[i][0], k), 0, z0 + lerp(c.from[1], STAND[i][1], k));
+        const moving = k > 0 && k < 1;
+        face(r, moving ? r.position.x - ox2 : 0, moving ? r.position.z - oz2 : 0, Math.PI, 5);
+        if (moving) { if (c.an.mode !== 'walk') c.an.setMode('walk'); } else if (c.an.mode !== 'idle') { c.an.setMode('idle'); c.an.idleStyle = i ? 'none' : 'radio'; }
+      }
+      c.an.update(dt, c.an.mode === 'walk' ? 1.4 : 0);
+    });
+    if (t < 2.4) for (const c of this.cops) c.from = undefined;
     for (const m of this.inmates) if (m.ch.root.visible) m.an.update(dt, 0);
     this.jail.gate.position.x = lerp(-1.6, 0, ease(3.9, 4.5, t));
     if (this.jailStep === 0 && t > 4.5) { this.jailStep = 1; this.audio.gate(); this.shake = 0.35; }
@@ -618,6 +672,7 @@ export class Game {
       this.audio.cuffs();
       setTimeout(() => { if (this.state === 'dying') this.say('player', pick(rnd, PLAYER_LINES.cuffed)); }, 350);
     }
+    if (this.dieT > 2.3 && !this.copSaid2) { this.copSaid2 = true; this.say('police', pick(rnd, POLICE_LINES.grab)); }
     if (this.dieT > 3.3 && !this.fadeOut) { this.fadeOut = true; this.emit('fade', true); }
     if (this.dieT > 3.85) this.enterJail();
   }
@@ -653,6 +708,20 @@ export class Game {
     if (this.state === 'play') sa.setMode('run');
     sa.update(dt, this.state === 'dying' ? Math.max(p.speed, 4) : p.speed);
     if (this.state === 'dying') { if (this.gap > 1.0) sr.position.z = p.z + this.gap; }
+    if (this.state === 'dying') this.copsGrab(dt);
+    else this.followCops(dt, p.speed, this.state === 'play' ? 'run' : null);
+  }
+  copsGrab(dt) {
+    const p = this.p, k = smooth(clamp((this.dieT - 0.3) / 1.1, 0, 1));
+    for (const c of this.cops) {
+      const r = c.ch.root, sr = this.soldier.ch.root;
+      const fx = this.copX(c, sr.position.x), fz = sr.position.z + c.dz;
+      r.visible = true;
+      r.position.set(lerp(fx, p.x + c.side * 0.48, k), damp(r.position.y, p.y, 8, dt), lerp(fz, p.z + 0.12, k));
+      r.rotation.set(0, Math.PI, 0);
+      if (k < 0.98) c.an.setMode('run'); else { c.an.setMode('idle'); c.an.idleStyle = 'none'; c.an.grab = c.side; }
+      c.an.update(dt, k < 0.98 ? Math.max(p.speed, 4) : 0);
+    }
   }
 
   chaseLines(dt) {
@@ -664,6 +733,7 @@ export class Game {
     else if (this.run.time > 40 && rnd() < 0.3) pool = SOLDIER_LINES.far;
     else if (rnd() < 0.4) { pool = SOLDIER_LINES.radio; this.soldier.an.radio = 2.2; }
     const streets = CITIES[this.city].streets;
+    if (rnd() < 0.25 && this.closeT <= 0) { this.say('police', pick(rnd, POLICE_LINES.chase)); return; }
     this.say('soldier', pick(rnd, pool).replace('{street}', pick(rnd, streets)), true);
   }
   protestPass() {
@@ -674,6 +744,7 @@ export class Game {
   say(who, text, radio = false) {
     if (who === 'soldier') { this.soldier.an.talk = 1.4; if (radio) this.audio.radioBeep(); }
     else if (who === 'player') this.player.an.talk = 1.0;
+    else if (who === 'police') { this.cops[0].an.talk = 1.4; this.audio.radioBeep(); }
     this.audio.voice(who, text, radio);
     this.emit('say', who, text);
   }
@@ -812,6 +883,7 @@ export class Game {
     persist();
     this.player.an.setMode('celebrate');
     this.soldier.an.setMode('idle'); this.soldier.an.idleStyle = 'radio';
+    for (const c of this.cops) { c.an.setMode('idle'); c.an.idleStyle = 'radio'; }
     this.say('soldier', pick(rnd, SOLDIER_LINES.far), true);
     this.audio.fanfare();
     this.emit('complete', { run: this.run, level: this.lv, reward, best });
@@ -820,7 +892,7 @@ export class Game {
     this.state = 'over';
     const best = this.commitRun();
     save.stats.caught++; persist();
-    if (!this.inJail) { this.player.an.setMode('fall'); this.soldier.an.setMode('victory'); }
+    if (!this.inJail) { this.player.an.setMode('fall'); this.soldier.an.setMode('victory'); for (const c of this.cops) c.an.setMode('victory'); }
     this.audio.stopMusic(); this.audio.caught();
     this.emit('over', { run: this.run, level: this.lv, best, objVals: this.objValues(), objDone: this.objDone.slice() });
   }

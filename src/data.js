@@ -79,6 +79,17 @@ export const SOLDIER_LOOK = {
   height: 1.04, build: 1.1, age: 0, soldier: true, boots: '#5a321c',
 };
 
+export const POLICE_LOOK = {
+  skin: '#deae88', hair: '#1a120c', beard: 'stubble', beardColor: '#1a120c', peyot: 'none', hat: 'policeCap', hatColor: '#1a2236',
+  shirt: '#25314f', jacket: 'none', pants: '#1c2338', tzitzit: false, glasses: false, eyes: '#2a1a10', brow: 1.25, nose: 1.12,
+  height: 1.02, build: 1.12, age: 1, soldier: true, uniform: 'police', longSleeve: true, boots: '#121212',
+};
+export const MAGAV_LOOK = {
+  skin: '#c48c64', hair: '#120c08', beard: 'stubble', beardColor: '#120c08', peyot: 'none', hat: 'beret', hatColor: '#2c3e25',
+  shirt: '#5c6046', jacket: 'none', pants: '#555a3f', tzitzit: false, glasses: false, eyes: '#1e140c', brow: 1.35, nose: 1.1,
+  height: 1.05, build: 1.02, age: 0, soldier: true, uniform: 'magav', longSleeve: true, boots: '#17140f',
+};
+
 export const CITIES = {
   bneiBrak: {
     id: 'bneiBrak', name: 'בני ברק', en: 'Bnei Brak',
@@ -195,6 +206,11 @@ export const SOLDIER_LINES = {
   caught: ['תפסתי אותו! תשלחו ג\'יפ!', 'Got him! Over!', 'נו, עכשיו נלך לבקו"ם.'],
   protest: ['אני תקוע בהפגנה!', 'תזוזו! תנו לעבור!', 'Let me through!', 'איפה הוא נעלם בתוך ההמון?!'],
   jail: ['עוד אחד בכלא! עבור.', 'כאן נשר, העציר בתא. עבור!', 'נו, תכיר את השותפים החדשים שלך.'],
+};
+export const POLICE_LINES = {
+  start: ['משטרה! עצור במקום!', 'Police! Stop!'],
+  chase: ['מג"ב, תחסמו אותו מימין!', 'משטרה! לעצור בצד!', 'יש לנו אותו בעין!', 'הוא לא יברח לנו!', 'Police! Don\'t move!'],
+  grab: ['תפסנו אותו! אל תזוז!', 'משטרה! ידיים מאחורי הגב!', 'יאללה, בוא איתנו.'],
 };
 export const CROWD_LINES = ['נמות ולא נתגייס!', 'לא נתגייס!', 'תורתו אומנותו!', 'גזירה! גזירה!'];
 export const INMATE_LINES = ['ברוך הבא! עכשיו יש לנו מניין!', 'נו, איזו מסכת לומדים בחוץ?', 'עוד בחור? מצוין, יש חברותא!'];
