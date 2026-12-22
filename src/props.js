@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { P, bake, bakeSingle, box, mesh, boxFaceRegions } from './utils.js';
+import { P, bake, bakeSingle, box, mesh, boxFaceRegions, shade, makeCanvas as mkCanvas, canvasTex as canvasTexP } from './utils.js';
 import * as T from './textures.js';
 
 const texMat = new Map();
@@ -273,14 +273,19 @@ export function makeTree(city, seed = 0) {
     mesh(new THREE.CylinderGeometry(0.08, 0.12, 1.2, 8), P('#5a4030', 0.9), 0, 0.6, 0, g);
     mesh(new THREE.SphereGeometry(0.7, 12, 10), P('#2f4a24', 0.95), 0, 3.2, 0, g).scale.set(0.7, 4, 0.7);
   } else {
-    mesh(new THREE.CylinderGeometry(0.14, 0.2, 2.6, 8), P('#6b5643', 0.9), 0, 1.3, 0, g);
-    const greens = city === 'jerusalem' ? ['#5d7a3a', '#4f6e34', '#6b8445'] : ['#3d6b2c', '#4a7a33', '#2f5d25'];
-    for (let i = 0; i < 7; i++) {
-      const a = i / 7 * Math.PI * 2;
-      mesh(new THREE.IcosahedronGeometry(0.9 + (i % 3) * 0.2, 1), P(greens[i % 3], 0.95), Math.cos(a) * 0.8, 3.2 + (i % 2) * 0.6, Math.sin(a) * 0.8, g);
+    // ficus: whitewashed trunk, dense irregular dark canopy
+    const rr = (k) => { const v = Math.sin((seed + 1) * 91.7 + k * 12.3) * 43758.5; return v - Math.floor(v); };
+    mesh(new THREE.CylinderGeometry(0.13, 0.19, 2.8, 8), P('#6e6258', 0.95), 0, 1.4, 0, g);
+    mesh(new THREE.CylinderGeometry(0.195, 0.2, 0.9, 8), P('#e9e6de', 0.9), 0, 0.45, 0, g);
+    for (const a of [0.5, 2.6, 4.4]) { const b = mesh(new THREE.CylinderGeometry(0.06, 0.1, 1.6, 6), P('#6e6258', 0.95), Math.cos(a) * 0.35, 3.0, Math.sin(a) * 0.35, g); b.rotation.set(Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6); }
+    const greens = city === 'jerusalem' ? ['#4d6a34', '#5b7a3c', '#3f5a2c', '#667f44'] : ['#2e5524', '#3a6a2c', '#24481e', '#41702f'];
+    for (let i = 0; i < 16; i++) {
+      const a = rr(i) * Math.PI * 2, rad = 0.4 + rr(i + 40) * 1.25, y = 3.3 + rr(i + 80) * 1.4 - rad * 0.25;
+      const m = mesh(new THREE.IcosahedronGeometry(0.55 + rr(i + 120) * 0.45, 1), P(greens[i % 4], 0.95), Math.cos(a) * rad, y, Math.sin(a) * rad, g);
+      m.scale.set(1.2, 0.75, 1.2); m.rotation.set(rr(i + 3), rr(i + 7), 0);
     }
-    mesh(new THREE.IcosahedronGeometry(1.1, 1), P(greens[0], 0.95), 0, 4.0, 0, g);
-    mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.12, 16), P('#7a7570', 0.9), 0, 0.06, 0, g);
+    mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.04, 16), P('#4a4744', 0.6, 0.6), 0, 0.17, 0, g);
+    mesh(new THREE.CylinderGeometry(0.66, 0.66, 0.14, 16), P('#8a857e', 0.9), 0, 0.08, 0, g);
   }
   return bake(g);
 }
@@ -371,4 +376,112 @@ export function makeJail() {
   const gateB = bake(gate); out.add(gateB);
   const light = new THREE.PointLight('#ffe7b8', 5, 7, 1.5); light.position.set(0, 2.6, -2); out.add(light);
   return { obj: out, gate: gateB };
+}
+
+/* ---------- Israeli street infrastructure ---------- */
+/** Concrete utility pole with crossarm and cables that run across the street and to the houses. Local +X points at the road. */
+export function makeUtilityPole(city, span = 16) {
+  const g = new THREE.Group();
+  const conc = P(city === 'jerusalem' ? '#8f8a80' : '#9a9a96', 0.9);
+  mesh(new THREE.CylinderGeometry(0.1, 0.17, 9, 8), conc, 0, 4.5, 0, g);
+  box(0.12, 0.12, 1.6, P('#3a3a3a', 0.6, 0.5), 0, 8.4, 0, g);
+  for (const z of [-0.65, 0, 0.65]) mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.16, 6), P('#5a7a6a', 0.3), 0, 8.55, z, g);
+  if (city !== 'jerusalem') { box(0.45, 0.7, 0.5, P('#7c8288', 0.5, 0.5), -0.3, 6.6, 0, g); box(0.4, 0.08, 0.5, P('#5f656a', 0.5, 0.5), -0.3, 6.25, 0, g); }
+  const wire = P('#151515', 0.6);
+  const cable = (x0, y0, z0, x1, y1, z1, sag) => {
+    const N = 6; let px = x0, py = y0, pz = z0;
+    for (let i = 1; i <= N; i++) {
+      const t = i / N, nx = x0 + (x1 - x0) * t, nz = z0 + (z1 - z0) * t, ny = y0 + (y1 - y0) * t - Math.sin(Math.PI * t) * sag;
+      const a = new THREE.Vector3(px, py, pz), b = new THREE.Vector3(nx, ny, nz), len = a.distanceTo(b);
+      const m = mesh(new THREE.CylinderGeometry(0.014, 0.014, len, 4), wire, (px + nx) / 2, (py + ny) / 2, (pz + nz) / 2, g);
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+      px = nx; py = ny; pz = nz;
+    }
+  };
+  // across the street to the far pole line, and along the street to the next pole
+  cable(0, 8.5, -0.65, span, 8.1, -3, 0.5);
+  cable(0, 8.5, 0.65, span, 7.6, 4, 0.6);
+  cable(0, 8.5, 0, 0, 8.5, -14, 0.35);
+  cable(0, 8.6, 0.65, 0, 8.6, -14, 0.4);
+  // service drops to the houses
+  cable(0, 7.9, 0.2, -3.6, 7.2, 1.5, 0.25);
+  cable(0, 7.9, -0.2, -3.6, 6.4, -2.5, 0.2);
+  return bake(g);
+}
+/** Signalised junction: zebra crossing, stop lines, traffic lights with blue direction signs, pedestrian railings. Centered at x=0. */
+export function makeCrossing(city, roadHalf, front) {
+  const g = new THREE.Group();
+  const paintM = TM('roadPaint', () => new THREE.MeshStandardMaterial({ color: '#eceae2', roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2 }));
+  const asp = TM('xAsph' + city, () => { const t = T.asphaltTex(city).clone(); t.needsUpdate = true; t.repeat.set(3, 1); return new THREE.MeshStandardMaterial({ map: t, roughness: 0.92 }); });
+  // cross street
+  for (const s of [-1, 1]) { const m = mesh(new THREE.PlaneGeometry(front + 14 - roadHalf, 9.6), asp, s * (roadHalf + (front + 14 - roadHalf) / 2), 0.175, 0, g); m.rotation.x = -Math.PI / 2; m.castShadow = false; }
+  // zebra stripes (parallel to traffic), both sides of the junction
+  for (const zc of [6.6, -6.6]) for (let xx = -roadHalf + 0.45; xx < roadHalf - 0.3; xx += 1.0) { const m = mesh(new THREE.PlaneGeometry(0.5, 3.2), paintM, xx + 0.25, 0.012, zc, g); m.rotation.x = -Math.PI / 2; m.castShadow = false; }
+  const stop = mesh(new THREE.PlaneGeometry(roadHalf * 2 - 0.4, 0.35), paintM, 0, 0.012, 8.8, g); stop.rotation.x = -Math.PI / 2; stop.castShadow = false;
+  // stop-line arrows on the cross street
+  for (const s of [-1, 1]) for (let zz = -4; zz < 4; zz += 1.0) { const m = mesh(new THREE.PlaneGeometry(2.6, 0.5), paintM, s * (roadHalf + 2.4), 0.18, zz + 0.25, g); m.rotation.x = -Math.PI / 2; m.castShadow = false; }
+  const pole = P('#55595c', 0.45, 0.6), head = P('#1c1d1e', 0.5, 0.3);
+  const lamp = (c, on) => TM('tl' + c + on, () => new THREE.MeshStandardMaterial({ color: on ? c : shade(c, -0.7), emissive: on ? c : '#000', emissiveIntensity: on ? 2.2 : 0, roughness: 0.3 }));
+  const blue = TM('blueArrow', () => { const [c, x] = mkArrow(); return new THREE.MeshStandardMaterial({ map: c, roughness: 0.4 }); });
+  const signal = (x, y, z, onCol) => {
+    box(0.34, 1.0, 0.24, head, x, y, z, g);
+    box(0.5, 1.2, 0.03, P('#111', 0.6), x, y, z - 0.13, g);
+    ['#e52a1e', '#ffb000', '#1fd26a'].forEach((c, i) => { const l = mesh(new THREE.CircleGeometry(0.11, 14), lamp(c, c === onCol), x, y + 0.32 - i * 0.32, z + 0.125, g); l.castShadow = false; mesh(new THREE.BoxGeometry(0.28, 0.03, 0.14), head, x, y + 0.45 - i * 0.32, z + 0.18, g); });
+  };
+  const col = Math.random() < 0.5 ? '#e52a1e' : '#1fd26a';
+  for (const s of [-1, 1]) {
+    const x = s * (roadHalf + 0.55), z = 9.4;
+    mesh(new THREE.CylinderGeometry(0.08, 0.1, 6.2, 10), pole, x, 3.1, z, g);
+    const arm = mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.0, 8), pole, x - s * 1.5, 6.0, z, g); arm.rotation.z = Math.PI / 2;
+    signal(x - s * 2.6, 5.35, z, col);
+    signal(x, 2.9, z, col);
+    const bs = mesh(new THREE.CircleGeometry(0.32, 20), blue, x - s * 1.5, 5.4, z + 0.05, g); bs.castShadow = false;
+    // pedestrian signal (red/green man)
+    box(0.28, 0.5, 0.2, head, x + s * 0.1, 2.0, z - 1.0, g);
+    const pm = mesh(new THREE.PlaneGeometry(0.2, 0.2), lamp(col === '#1fd26a' ? '#e52a1e' : '#1fd26a', true), x + s * 0.1, 2.0, z - 0.89, g); pm.castShadow = false;
+    // pedestrian guard railings
+    const railC = P(city === 'jerusalem' ? '#2f5a40' : '#d6d8d4', 0.45, 0.5);
+    for (const [z0, z1] of [[9.0, 15.5], [-9.0, -15.5]]) {
+      const len = Math.abs(z1 - z0), zm = (z0 + z1) / 2;
+      for (const yy of [1.0, 0.55]) { const r = mesh(new THREE.CylinderGeometry(0.03, 0.03, len, 6), railC, s * (roadHalf + 0.3), 0.16 + yy, zm, g); r.rotation.x = Math.PI / 2; }
+      for (let k = 0; k <= len; k += 1.6) mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.0, 6), railC, s * (roadHalf + 0.3), 0.66, Math.min(z0, z1) + k, g);
+    }
+  }
+  return bake(g, { receiveShadow: true });
+}
+function mkArrow() {
+  const [c, x] = mkCanvas(128, 128);
+  x.fillStyle = '#1d5cc4'; x.beginPath(); x.arc(64, 64, 62, 0, Math.PI * 2); x.fill();
+  x.strokeStyle = '#fff'; x.lineWidth = 6; x.beginPath(); x.arc(64, 64, 57, 0, Math.PI * 2); x.stroke();
+  x.fillStyle = '#fff'; x.beginPath(); x.moveTo(64, 18); x.lineTo(96, 56); x.lineTo(76, 56); x.lineTo(76, 104); x.lineTo(52, 104); x.lineTo(52, 56); x.lineTo(32, 56); x.fill();
+  return [canvasTexP(c), x];
+}
+/** Jerusalem light rail car: walkable roof like the buses. */
+export function makeTram() {
+  const g = new THREE.Group();
+  const L = 15, W = 2.3, H = 3.0;
+  const body = paint('#c3c8cc');
+  mesh(new RoundedBoxGeometry(W, H - 0.3, L, 3, 0.2), body, 0, 0.3 + (H - 0.3) / 2, 0, g);
+  const s1 = TM('tramS', () => new THREE.MeshStandardMaterial({ map: T.tramSideTex(), roughness: 0.3, metalness: 0.35 }));
+  const s2 = TM('tramS2', () => new THREE.MeshStandardMaterial({ map: T.tramSideTex(true), roughness: 0.3, metalness: 0.35 }));
+  const fr = TM('tramF', () => new THREE.MeshStandardMaterial({ map: T.tramFrontTex(), roughness: 0.25, metalness: 0.3 }));
+  const yc = 0.3 + (H - 0.3) / 2;
+  const a = mesh(new THREE.PlaneGeometry(L - 0.4, H - 0.4), s1, W / 2 + 0.006, yc, 0, g); a.rotation.y = Math.PI / 2;
+  const b = mesh(new THREE.PlaneGeometry(L - 0.4, H - 0.4), s2, -W / 2 - 0.006, yc, 0, g); b.rotation.y = -Math.PI / 2;
+  mesh(new THREE.PlaneGeometry(W - 0.2, H - 0.4), fr, 0, yc, L / 2 + 0.006, g);
+  const bk = mesh(new THREE.PlaneGeometry(W - 0.2, H - 0.4), fr, 0, yc, -L / 2 - 0.006, g); bk.rotation.y = Math.PI;
+  box(W - 0.1, 0.28, L - 0.6, P('#2b2f33', 0.6), 0, 0.18, 0, g);
+  // pantograph
+  const pg = P('#3a3d40', 0.4, 0.6);
+  box(1.0, 0.18, 1.4, P('#9aa0a5', 0.5, 0.4), 0, H + 0.08, 0, g);
+  const arm1 = box(0.06, 0.06, 1.3, pg, 0, H + 0.45, 0.35, g); arm1.rotation.x = 0.55;
+  const arm2 = box(0.06, 0.06, 1.3, pg, 0, H + 0.45, -0.35, g); arm2.rotation.x = -0.55;
+  box(1.4, 0.05, 0.12, pg, 0, H + 0.8, 0, g);
+  return { obj: bake(g), w: W, len: L, h: H, kind: 'block', walkable: true };
+}
+export function addTaxiSign(car) {
+  const m = TM('taxi', () => new THREE.MeshStandardMaterial({ map: T.taxiSignTex(), roughness: 0.4, emissive: '#ffd21a', emissiveIntensity: 0.15 }));
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.2, 0.22), [P('#ffd21a', 0.4), P('#ffd21a', 0.4), P('#ffd21a', 0.4), P('#ffd21a', 0.4), m, m]);
+  sign.rotation.y = Math.PI / 2; sign.position.set(0, car.h + 0.1, -0.2); sign.castShadow = true;
+  car.obj.add(sign);
 }

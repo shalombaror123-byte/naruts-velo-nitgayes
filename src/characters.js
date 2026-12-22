@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { P, damp, clamp, bake } from './utils.js';
+import { P, damp, clamp, bake, makeCanvas, canvasTex, shade } from './utils.js';
 import { hairTex, furTex, textPanelTex } from './textures.js';
 
 /* Character model faces +Z in local space. The game rotates the root to face the run direction (-Z). */
@@ -21,6 +21,41 @@ function furMat(color) {
   const key = 'fur' + color;
   if (!matCache.has(key)) matCache.set(key, new THREE.MeshStandardMaterial({ color, map: furTex(), roughness: 1, bumpMap: furTex(), bumpScale: 2 }));
   return matCache.get(key);
+}
+/* Painted face skin: cheeks, lips, eye sockets, pores. Mapped on the head sphere (face centre at u=0.25). */
+function faceMat(skin, look) {
+  const key = 'face' + skin + (look.beard && look.beard !== 'none' ? 'b' : '') + (look.skirt || look.scarf || look.wig ? 'f' : '');
+  if (matCache.has(key)) return matCache.get(key);
+  const [c, x] = makeCanvas(512, 256);
+  x.fillStyle = skin; x.fillRect(0, 0, 512, 256);
+  const blob = (cx, cy, rx, ry, col, a) => {
+    for (const ox of [0, 512]) {
+      const g = x.createRadialGradient(cx + ox, cy, 0, cx + ox, cy, rx);
+      g.addColorStop(0, col.replace('A', a)); g.addColorStop(1, col.replace('A', 0));
+      x.save(); x.translate(cx + ox, cy); x.scale(1, ry / rx); x.translate(-cx - ox, -cy);
+      x.fillStyle = g; x.fillRect(cx + ox - rx, cy - rx, rx * 2, rx * 2); x.restore();
+    }
+  };
+  const fem = key.endsWith('f');
+  // back of head & sides slightly darker, forehead highlight
+  for (let i = 0; i < 512; i++) { const d = Math.min(Math.abs(i - 128), 512 - Math.abs(i - 128)) / 256; x.fillStyle = `rgba(70,35,20,${d * 0.1})`; x.fillRect(i, 0, 1, 256); }
+  blob(128, 92, 34, 16, 'rgba(255,240,225,A)', 0.22);
+  // eye sockets
+  for (const s of [-1, 1]) { blob(128 + s * 19, 116, 14, 8, 'rgba(90,45,35,A)', 0.22); blob(128 + s * 19, 126, 12, 5, 'rgba(110,50,60,A)', 0.12); }
+  // nose bridge shadow & tip warmth
+  blob(128, 130, 6, 14, 'rgba(120,60,40,A)', 0.12);
+  blob(128, 140, 8, 6, 'rgba(200,80,70,A)', 0.14);
+  // cheeks
+  for (const s of [-1, 1]) blob(128 + s * 42, 142, 22, 16, 'rgba(215,90,80,A)', fem ? 0.3 : 0.2);
+  // lips & chin
+  x.fillStyle = shade(skin, -0.28); x.globalAlpha = 0.85; x.beginPath(); x.ellipse(128, 157, 15, 4.5, 0, 0, Math.PI * 2); x.fill();
+  x.fillStyle = fem ? '#b0545a' : shade(skin, -0.2); x.globalAlpha = fem ? 0.7 : 0.5; x.beginPath(); x.ellipse(128, 160, 13, 4, 0, 0, Math.PI); x.fill(); x.globalAlpha = 1;
+  blob(128, 172, 18, 8, 'rgba(255,235,220,A)', 0.12);
+  if (key.includes('b')) blob(128, 176, 70, 26, 'rgba(40,25,15,A)', 0.18);
+  // pores / freckles
+  for (let i = 0; i < 2500; i++) { x.fillStyle = Math.random() < 0.5 ? 'rgba(90,40,30,0.06)' : 'rgba(255,255,255,0.05)'; x.fillRect(Math.random() * 512, Math.random() * 256, 1.5, 1.5); }
+  const m = new THREE.MeshStandardMaterial({ map: canvasTex(c), roughness: 0.58 });
+  matCache.set(key, m); return m;
 }
 function add(parent, geo, mat, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) {
   const m = new THREE.Mesh(geo, mat);
@@ -96,7 +131,10 @@ function buildHat(head, look) {
 function buildHead(neck, look) {
   const skin = M(look.skin, 0.62);
   const head = pivot(neck, 0, 0.06, 0);
-  add(head, G.sphere(0.105, 24, 18), skin, 0, 0.105, 0, 0.9, 1.06, 0.98);
+  add(head, G.sphere(0.105, 28, 20), faceMat(look.skin, look), 0, 0.105, 0, 0.9, 1.06, 0.98);
+  // cheekbones & brow ridge give the face real volume
+  for (const s of [-1, 1]) add(head, G.sphere(0.03, 10, 8), skin, s * 0.052, 0.097, 0.066, 1, 0.75, 0.8);
+  add(head, G.cap(0.012, 0.07, 6), skin, 0, 0.138, 0.084, 1, 1, 0.8).rotation.z = Math.PI / 2;
   // jaw
   add(head, G.sphere(0.08, 18, 12), skin, 0, 0.06, 0.018, 0.95, 0.9, 1);
   // ears
@@ -105,7 +143,10 @@ function buildHead(neck, look) {
   const white = M('#f4f2ee', 0.3), pupil = M(look.eyes || '#2a1a10', 0.25);
   for (const s of [-1, 1]) {
     add(head, G.sphere(0.0155, 12, 10), white, s * 0.034, 0.122, 0.083);
-    add(head, G.sphere(0.009, 10, 8), pupil, s * 0.034, 0.122, 0.096);
+    add(head, G.sphere(0.0095, 12, 8), pupil, s * 0.034, 0.122, 0.0915);
+    add(head, G.sphere(0.0048, 8, 6), M('#050505', 0.2), s * 0.034, 0.122, 0.0985);
+    const lid = add(head, new THREE.SphereGeometry(0.0172, 14, 6, 0, Math.PI * 2, 0, Math.PI * 0.42), skin, s * 0.034, 0.1225, 0.0835); lid.rotation.x = 0.75;
+    const low = add(head, new THREE.SphereGeometry(0.0166, 12, 4, 0, Math.PI * 2, Math.PI * 0.72, Math.PI * 0.28), skin, s * 0.034, 0.122, 0.0835); low.rotation.x = -0.35;
     // eyebrow
     const b = add(head, new THREE.BoxGeometry(0.036, 0.009 * (look.brow || 1), 0.012), M(look.beardColor || look.hair, 0.9), s * 0.035, 0.146, 0.092);
     b.rotation.z = s * -0.12;
@@ -115,15 +156,22 @@ function buildHead(neck, look) {
   const n = look.nose || 1;
   const nose = add(head, G.cap(0.0135 * n, 0.028 * n, 8), skin, 0, 0.104, 0.098);
   nose.rotation.x = 0.35;
+  for (const s of [-1, 1]) add(head, G.sphere(0.0085 * n, 8, 6), skin, s * 0.01 * n, 0.093, 0.1, 1, 0.8, 1);
   // mouth
-  const mouth = add(head, new THREE.BoxGeometry(0.034, 0.007, 0.01), M('#7a3a2e', 0.6), 0, 0.066, 0.088);
+  const mouth = add(head, new THREE.BoxGeometry(0.034, 0.007, 0.01), M(look.skirt || look.scarf || look.wig ? '#9c4a4e' : '#8a4a3e', 0.5), 0, 0.066, 0.09);
   // hair
   const hm = hairMat(look.hair);
   add(head, new THREE.SphereGeometry(0.109, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.42), hm, 0, 0.11, -0.006, 0.92, 1.04, 1);
   add(head, new THREE.SphereGeometry(0.108, 20, 12, Math.PI, Math.PI, 0.3 * Math.PI, 0.45 * Math.PI), hm, 0, 0.1, -0.008, 0.93, 1.03, 1);
+  if (look.wig) { // sheitel: shoulder-length styled wig
+    const wm = hairMat(look.hair);
+    add(head, new THREE.SphereGeometry(0.118, 24, 14, Math.PI / 2 + 0.8, Math.PI * 2 - 1.6, 0, Math.PI * 0.72), wm, 0, 0.11, -0.01, 0.98, 1.22, 1.04);
+    add(head, new THREE.SphereGeometry(0.116, 24, 10, 0, Math.PI * 2, 0, Math.PI * 0.3), wm, 0, 0.118, 0, 0.96, 1.05, 1.02);
+    const fr = add(head, G.cap(0.03, 0.12, 6), wm, 0.035, 0.175, 0.07); fr.rotation.z = Math.PI / 2 - 0.35;
+  }
   // beard
   const bm = hairMat(look.beardColor || look.hair);
-  const jaw = (r = 0.1) => new THREE.SphereGeometry(r, 22, 12, 0, Math.PI, Math.PI * 0.5, Math.PI * 0.45);
+  const jaw = (r = 0.1) => new THREE.SphereGeometry(r, 22, 12, 0, Math.PI, Math.PI * 0.57, Math.PI * 0.4);
   if (look.beard === 'stubble') {
     add(head, jaw(0.098), M(new THREE.Color(look.skin).lerp(new THREE.Color(look.beardColor), 0.35).getStyle(), 0.9), 0, 0.104, 0.002, 0.92, 1.06, 1.0);
   } else if (look.beard === 'trim' || look.beard === 'short') {
@@ -134,7 +182,7 @@ function buildHead(neck, look) {
     const L = look.beardLen || 1;
     add(head, jaw(0.104), bm, 0, 0.104, 0.004, 0.95, 1.1, 1.05);
     const len = look.beard === 'long' ? 0.11 * L : 0.06 * L;
-    add(head, G.sphere(0.07, 16, 14), bm, 0, 0.04 - len * 0.6, 0.045, 1.15, 1 + len * 9, 0.85);
+    add(head, G.sphere(0.07, 16, 14), bm, 0, 0.068 - 0.07 * (1 + len * 9), 0.045, 1.15, 1 + len * 9, 0.85);
     for (const s of [-1, 1]) {
       add(head, G.sphere(0.045, 12, 10), bm, s * 0.05, 0.045 - len * 0.3, 0.05, 1, 1 + len * 5, 0.85);
       add(head, G.cap(0.022, 0.07, 6), bm, s * 0.088, 0.1, 0.02, 1, 1, 0.8);
@@ -222,6 +270,7 @@ export function buildCharacter(look) {
   if (look.age >= 2 || B > 1.06) add(torso, G.sphere(0.15, 16, 12), coat ? coatM : shirt, 0, 0.16, 0.035, 1.05, 0.9, 0.8);
   // collar
   add(torso, new THREE.TorusGeometry(0.058, 0.014, 8, 16), look.soldier ? M(look.shirt, 0.85) : shirt, 0, 0.57, 0.004, 1, 1, 0.9).rotation.x = Math.PI / 2;
+  if (!look.soldier && look.shirt === '#fff') for (const s of [-1, 1]) { const cp = add(torso, new THREE.BoxGeometry(0.05, 0.06, 0.008), shirt, s * 0.035, 0.535, 0.075); cp.rotation.set(-0.5, 0, s * 0.6); }
   if (look.tie) { const t = add(torso, new THREE.BoxGeometry(0.035, 0.32, 0.012), M(look.tie, 0.5), 0, 0.4, 0.118); t.rotation.x = -0.12; }
   if (coat) {
     const gap = look.jacket === 'vest' ? 0.95 : look.jacket === 'suit' ? 0.62 : 0.3;
@@ -261,7 +310,7 @@ export function buildCharacter(look) {
   const neck = pivot(torso, 0, 0.58, 0);
   add(neck, G.cyl(0.048, 0.054, 0.09, 12), skin, 0, 0.03, 0);
   const { head, mouth } = buildHead(neck, look);
-  head.scale.setScalar(look.soldier ? 1.15 : 1.22);
+  head.scale.setScalar(look.kid ? 1.22 : look.soldier ? 1.03 : 1.08);
 
   // arms
   const arm = (s) => {
@@ -457,11 +506,14 @@ export class Animator {
         else if (s === 'bless') { T.shR = -1.9; T.shRz = -0.4; T.elR = -0.5; T.headRY = Math.sin(t * 0.8) * 0.3; T.bodyRX = Math.sin(t * 2) * 0.03; }
         else if (s === 'protest') { const k = Math.sin(t * 5); T.shR = -2.75 - k * 0.15; T.shRz = 0.1; T.elR = -0.25; T.shL = -2.3; T.shLz = -0.3; T.elL = -1.2 - k * 0.3; T.headRX = -0.12; T.bodyY = 0.95 + Math.abs(k) * 0.02; }
         else if (s === 'protestSign') { T.shL = -2.65; T.shLz = -0.22; T.elL = -0.3; T.shR = -2.65; T.shRz = 0.22; T.elR = -0.3; T.headRX = -0.1; }
+        else if (s === 'chat') { const k = Math.sin(t * 2.3); T.shR = -0.55 + k * 0.25; T.shRz = -0.25; T.elR = -1.4 - k * 0.3; T.headRY = Math.sin(t * 0.7) * 0.25; T.headRX = Math.sin(t * 3.1) * 0.05; T.torsoRY = Math.sin(t * 0.7) * 0.1; }
+        else if (s === 'phone') { T.shR = -0.35; T.shRz = -0.35; T.shRy = 0.35; T.elR = -2.45; T.headRX = 0.12; T.headRY = -0.2 + Math.sin(t * 0.9) * 0.15; T.shL = -0.25; T.elL = -0.9; T.shLy = 0.4; }
         else if (s === 'radio') { T.shL = -1.6; T.shLz = 0.25; T.elL = -2.3; T.shLy = -0.5; T.headRY = 0.25; T.shR = 0.1; }
         lambda = 8;
       }
     }
     if (this.cuffed) { T.shL = 0.55; T.shR = 0.55; T.elL = -1.0; T.elR = -1.0; T.shLz = -0.14; T.shRz = 0.14; T.shLy = 0; T.shRy = 0; }
+    if (this.push) { T.shL = -0.95; T.shR = -0.95; T.elL = -0.6; T.elR = -0.6; T.shLz = 0.04; T.shRz = -0.04; T.shLy = 0; T.shRy = 0; T.torsoRY *= 0.3; }
     if (this.escort) { T.shR = -1.25; T.elR = -0.35; T.shRz = 0.3; T.shRy = 0; }
     const c = this.cur; const P_ = this.ch.parts;
     for (const j of JOINTS) c[j] = damp(c[j], T[j], lambda, dt);
@@ -544,15 +596,54 @@ export function attachCuffs(ch) {
   parts.forEach((x) => { x.visible = false; x.castShadow = true; });
   return { set(v) { parts.forEach((x) => { x.visible = v; }); } };
 }
-export function randomPedestrian() {
-  const look = PED_LOOKS[(Math.random() * PED_LOOKS.length) | 0]();
-  look.eyes = '#2a1a10'; look.brow = 1; look.beardColor = look.beardColor || look.hair;
+const SKINS = ['#f1c9a6', '#ecc19c', '#e6b48e', '#f5d2b4', '#d9a47c', '#e8b98f', '#c98e66'];
+const rs = (a) => a[(Math.random() * a.length) | 0];
+const WOMEN_TOPS = ['#2a3550', '#5a5a62', '#3c2a3a', '#1f3a3a', '#6a5a4a', '#20202a', '#4a3a5a', '#7a6a5a'];
+const WOMEN_SKIRTS = ['#1d2540', '#2a2a2e', '#3a3040', '#2a2622', '#44464c', '#1a1a1a'];
+/* Everyday Haredi street life: mothers with strollers, kids from cheder, bochurim, shoppers. */
+const LIFE_LOOKS = [
+  () => ({ skin: rs(SKINS), hair: rs(['#4a2e1a', '#2a1a10', '#6a4428', '#1a1410', '#8a6a3a']), wig: true, beard: 'none', peyot: 'none', hat: null, shirt: rs(WOMEN_TOPS), jacket: 'none', pants: '#222', skirt: rs(WOMEN_SKIRTS), socks: '#2a2522', height: 0.93, build: 0.86, age: 1, stroller: Math.random() < 0.6, bags: Math.random() < 0.5 }),
+  () => ({ skin: rs(SKINS), hair: '#2a1a10', scarf: true, beard: 'none', peyot: 'none', hat: null, shirt: rs(WOMEN_TOPS), jacket: 'none', pants: '#222', skirt: rs(WOMEN_SKIRTS), socks: '#2a2522', height: 0.92, build: 0.9, age: 1, bags: true }),
+  () => ({ skin: rs(SKINS), hair: rs(['#5a3a20', '#2a1a10', '#8a5a2a', '#c08040']), beard: 'none', peyot: 'curly', peyotLen: 0.12, hat: 'kippah', shirt: '#fff', jacket: 'none', pants: '#151515', tzitzit: true, height: 0.62, build: 0.72, age: 0, kid: true }),
+  () => ({ skin: rs(SKINS), hair: '#2a1a10', beard: rs(['none', 'stubble', 'trim']), beardColor: '#2a1a10', peyot: 'tucked', hat: 'fedora', hatColor: '#111', shirt: '#fff', jacket: rs(['none', 'suit']), jacketColor: '#141414', pants: '#141414', tzitzit: true, height: 0.98, build: 0.92, age: 0, glasses: Math.random() < 0.4, bags: Math.random() < 0.4 }),
+  () => ({ skin: rs(SKINS), hair: '#7a7a76', beard: 'long', beardColor: '#a8a8a2', beardLen: 1.1, peyot: 'curly', peyotLen: 0.14, hat: 'rabbi', hatColor: '#0e0e0e', shirt: '#fff', jacket: 'frock', jacketColor: '#0c0c0e', coatLen: 0.65, pants: '#111', glasses: true, height: 0.95, build: 1.06, age: 2, prop: 'sefer' }),
+];
+function makeStroller() {
+  const g = new THREE.Group();
+  const frame = M('#1a1a1a', 0.4, 0.5), fab = M(rs(['#1d2540', '#2a2a2e', '#3a3040', '#4a5560', '#5a2a3a']), 0.85);
+  add(g, new RoundedBoxGeometry(0.46, 0.3, 0.72, 3, 0.08), fab, 0, 0.62, 0.86);
+  const hood = add(g, new THREE.SphereGeometry(0.27, 14, 8, 0, Math.PI, 0, Math.PI / 2), fab, 0, 0.72, 0.66, 0.85, 1, 1.1); hood.rotation.y = -Math.PI / 2; hood.rotation.z = 0; hood.rotation.x = 0;
+  for (const s of [-1, 1]) {
+    const tube = add(g, G.cyl(0.012, 0.012, 0.95, 6), frame, s * 0.21, 0.55, 0.62); tube.rotation.x = 0.85;
+    const t2 = add(g, G.cyl(0.012, 0.012, 0.6, 6), frame, s * 0.21, 0.3, 0.92); t2.rotation.x = -0.5;
+    for (const z of [0.6, 1.12]) { const w = add(g, G.cyl(0.09, 0.09, 0.04, 14), M('#111', 0.6), s * 0.24, 0.09, z); w.rotation.z = Math.PI / 2; }
+  }
+  const h = add(g, G.cyl(0.018, 0.018, 0.46, 8), M('#2a2a2a', 0.7), 0, 0.92, 0.34); h.rotation.z = Math.PI / 2;
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+function addBags(ch, look) {
+  const bagM = M(rs(['#f2f2ee', '#f2f2ee', '#1a1a1a', '#e8e0c8']), 0.55);
+  const p = new THREE.Group(); p.position.set(0, -0.06, 0); ch.parts.handR.add(p);
+  add(p, G.sphere(0.1, 12, 10), bagM, 0, -0.2, 0, 1, 1.5, 0.75);
+  add(p, new THREE.TorusGeometry(0.035, 0.008, 6, 12), bagM, 0, -0.04, 0).rotation.y = Math.PI / 2;
+  if (look.skirt) { const q = new THREE.Group(); q.position.set(0, -0.06, 0); ch.parts.handL.add(q); add(q, G.sphere(0.085, 12, 10), bagM, 0, -0.18, 0, 1, 1.4, 0.75); }
+}
+export function randomPedestrian(life = Math.random() < 0.6) {
+  const pool = life ? LIFE_LOOKS : PED_LOOKS;
+  const look = pool[(Math.random() * pool.length) | 0]();
+  look.eyes = rs(['#2a1a10', '#3a2a18', '#2c3a2a', '#28384a']); look.brow = 1; look.beardColor = look.beardColor || look.hair;
   const ch = buildCharacter(look);
   if (look.scarf) {
     // tichel head covering
-    const scarf = new THREE.Mesh(new THREE.SphereGeometry(0.118, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), new THREE.MeshStandardMaterial({ color: ['#6a2d4a', '#2d4a6a', '#3a5a3a', '#7a5a3a'][Math.random() * 4 | 0], roughness: 0.85 }));
-    scarf.position.set(0, 0.112, -0.012); scarf.scale.set(0.95, 1.05, 1.05); ch.parts.head.add(scarf);
+    const sm = new THREE.MeshStandardMaterial({ color: ['#6a2d4a', '#2d4a6a', '#3a5a3a', '#7a5a3a', '#1a1a1a'][Math.random() * 5 | 0], roughness: 0.85 });
+    const scarf = new THREE.Mesh(new THREE.SphereGeometry(0.118, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.3), sm);
+    scarf.position.set(0, 0.112, -0.004); scarf.scale.set(0.97, 1.08, 1.05); ch.parts.head.add(scarf);
+    const back = new THREE.Mesh(new THREE.SphereGeometry(0.12, 20, 12, Math.PI / 2 + 0.85, Math.PI * 2 - 1.7, 0, Math.PI * 0.68), sm);
+    back.position.copy(scarf.position); back.scale.copy(scarf.scale); ch.parts.head.add(back);
     const knot = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), scarf.material); knot.position.set(0, 0.08, -0.11); ch.parts.head.add(knot);
   }
+  if (look.stroller) { ch.stroller = makeStroller(); ch.root.add(ch.stroller); }
+  else if (look.bags) addBags(ch, look);
   return ch;
 }

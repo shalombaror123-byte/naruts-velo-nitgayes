@@ -90,7 +90,7 @@ export const CITIES = {
     id: 'jerusalem', name: 'ירושלים', en: 'Jerusalem',
     desc: 'אבן ירושלמית, סמטאות צרות, עליות וירידות בשקיעה זהובה.',
     streets: ['מאה שערים', 'בר אילן', 'שמואל הנביא', 'מלכי ישראל', 'יחזקאל', 'סורוצקין', 'חגי', 'שבטי ישראל', 'עזרת תורה', 'פנים מאירות'],
-    sky: { top: '#4a78b8', horizon: '#f6d9a8', sun: '#ffd49a', fog: '#e9d3ad', hemiSky: '#ffe1b8', hemiGround: '#8b6f50', sunI: 2.9, sunPos: [40, 28, -30], exposure: 1.02 },
+    sky: { top: '#4f86c6', horizon: '#efe4cc', sun: '#ffe6c0', fog: '#e6dcc8', hemiSky: '#fbeedb', hemiGround: '#8a7a62', sunI: 2.8, sunPos: [40, 34, -30], exposure: 1.0 },
   },
 };
 

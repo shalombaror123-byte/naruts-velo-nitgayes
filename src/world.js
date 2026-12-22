@@ -50,6 +50,25 @@ export class World {
     mk('tzedaka', () => PR.makeTzedakaBox());
     C.streets.forEach((s, i) => mk('ss' + i, () => PR.makeStreetSign(s)));
     mk('banner', () => this.makeBanner(cityId));
+    mk('upole', () => PR.makeUtilityPole(cityId, ROAD_HALF * 2 + 1.1));
+    mk('xing', () => {
+      const g = PR.makeCrossing(cityId, ROAD_HALF, this.front);
+      const span = this.front + 16 - ROAD_HALF;
+      const st = T.sidewalkTex(cityId).clone(); st.needsUpdate = true; st.repeat.set(span / 3, 26 / 3);
+      const swM = new THREE.MeshStandardMaterial({ map: st, roughness: 0.9 });
+      for (const s of [-1, 1]) {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(span, 26), swM); m.rotation.x = -Math.PI / 2;
+        m.position.set(s * (ROAD_HALF + span / 2), 0.165, 5.2); m.receiveShadow = true; g.add(m);
+        const end = this.templates[this.buildingKeys[(s + 1) % this.buildingKeys.length]].clone();
+        end.position.set(s * (this.front + 15), 0, 0); end.rotation.y = s < 0 ? 0 : Math.PI; g.add(end);
+      }
+      // houses closing the vista down the side street
+      for (const s of [-1, 1]) for (const dz of [-1, 1]) {
+        const b = this.templates[this.buildingKeys[(s + 1 + dz + 3) % this.buildingKeys.length]].clone();
+        b.position.set(s * (this.front + 14), 0, dz * 9.5); b.rotation.y = s < 0 ? 0 : Math.PI; g.add(b);
+      }
+      return g;
+    });
     this.pools = {};
     this.items = [];
     this.yeshiva = B.yeshivaStart(cityId);
@@ -59,10 +78,13 @@ export class World {
     this.inLight = new THREE.PointLight('#ffd9a0', 18, 12, 1.6); this.inLight.position.set(0, 3, START_Z + 3); this.root.add(this.inLight);
     // ambient pedestrians
     this.peds = [];
-    const nP = quality === 'low' ? 3 : 6;
+    const nP = quality === 'low' ? 5 : 12;
     for (let i = 0; i < nP; i++) {
-      const ch = randomPedestrian(); const an = new Animator(ch, { stride: 0.7 }); an.setMode('walk');
-      const p = { ch, an, side: i % 2 ? 1 : -1, dir: Math.random() < 0.5 ? 1 : -1, speed: 1.1 + Math.random() * 0.5 };
+      const ch = randomPedestrian(); const an = new Animator(ch, { stride: 0.7 });
+      const stand = !ch.stroller && i % 3 === 2;
+      an.push = !!ch.stroller;
+      if (stand) { an.setMode('idle'); an.idleStyle = pick(Math.random, ['chat', 'phone', 'watch', 'chat']); an.t = Math.random() * 10; } else an.setMode('walk');
+      const p = { ch, an, stand, side: i % 2 ? 1 : -1, dir: Math.random() < 0.5 ? 1 : -1, speed: stand ? 0 : (ch.stroller ? 0.95 : 1.1) + Math.random() * 0.45 };
       this.root.add(ch.root); this.peds.push(p);
     }
     this.built = true;
@@ -82,6 +104,7 @@ export class World {
     this.cursor = { '-1': START_Z - 0.3, '1': START_Z - 0.3 };
     this.propCursor = { '-1': START_Z - 4, '1': START_Z - 4 };
     this.bannerZ = START_Z - 60;
+    this.xings = []; this.nextXing = START_Z - 85;
     this.streetIdx = 0;
     this.r = rng(this.seed++ * 7919 + (this.city === 'jerusalem' ? 3 : 0));
     this.peds.forEach((p, i) => this.placePed(p, START_Z - 20 - i * 25));
@@ -170,9 +193,16 @@ export class World {
     return o;
   }
 
+  xingAt(z0, z1) { return this.xings.find((x) => z0 < x + 7.5 && z1 > x - 7.5); }
   genBuilding(side) {
     const r = this.r; const s = +side;
     let z = this.cursor[side];
+    const xz = this.xingAt(z - 10, z);
+    if (xz !== undefined) { // leave the side street open, corner street sign
+      const name = 'ss' + (this.streetIdx++ % CITIES[this.city].streets.length);
+      this.place(name, s * (ROAD_HALF + 0.5), xz + 5.2, s < 0 ? 0 : Math.PI, xz - 8);
+      this.cursor[side] = xz - 7.6; return;
+    }
     if (r() < 0.14) { // alley gap with stone wall / street sign
       const gap = 3 + r() * 3;
       const name = 'ss' + (this.streetIdx++ % CITIES[this.city].streets.length);
@@ -182,18 +212,21 @@ export class World {
     const key = r() < 0.06 ? 'syn' : pick(r, this.buildingKeys);
     const W = this.templates[key].userData.W;
     this.place(key, s * this.front, z - W / 2, s < 0 ? 0 : Math.PI, z - W);
-    if (r() < 0.25 && key !== 'syn') this.place('pb' + Math.floor(r() * 4), s * (this.front - 0.12), z - W / 2 + (r() - 0.5) * 3, s < 0 ? 0 : Math.PI, z - W);
+    if (r() < (this.city === 'jerusalem' ? 0.3 : 0.5) && key !== 'syn') this.place('pb' + Math.floor(r() * 4), s * (this.front - 0.12), z - W / 2 + (r() - 0.5) * 3, s < 0 ? 0 : Math.PI, z - W);
     this.cursor[side] = z - W - (r() < 0.3 ? 0.5 : 0);
   }
   genProps(side) {
     const r = this.r; const s = +side; const z = this.propCursor[side];
     const rot = s < 0 ? 0 : Math.PI;
+    const xz = this.xingAt(z - 2, z);
+    if (xz !== undefined) { this.propCursor[side] = Math.min(z, xz - 6) - 2; return; }
     const roll = r();
     const curbX = s * (ROAD_HALF + 0.55);
     const midX = s * (ROAD_HALF + this.sw * 0.55);
     if (roll < 0.06) { this.place('stop', s * (ROAD_HALF + this.sw - 1.2), z - 3, rot, z - 6); this.propCursor[side] = z - 8; return; }
     this.place('lamp', curbX, z, s < 0 ? 0 : Math.PI, z - 1);
-    if (r() < 0.75) this.place('tree' + Math.floor(r() * 3), midX, z - 6, 0, z - 8);
+    if (r() < 0.75 && !this.xingAt(z - 8, z - 4)) this.place('tree' + Math.floor(r() * 3), midX, z - 6, 0, z - 8);
+    if ((side === '-1' || this.city === 'jerusalem') && r() < (this.city === 'jerusalem' ? 0.25 : 0.7) && !this.xingAt(z - 10, z - 7)) this.place('upole', s * (ROAD_HALF + 0.35), z - 8.5, s < 0 ? 0 : Math.PI, z - 23);
     const extra = r();
     if (extra < 0.18) this.place('bollards', curbX, z - 11, 0, z - 14);
     else if (extra < 0.32) this.place('container', s * (ROAD_HALF + this.sw - 1.0), z - 10, rot + Math.PI / 2, z - 12);
@@ -202,12 +235,18 @@ export class World {
   }
 
   placePed(p, z) {
+    if (p.stand) { // chatting near the shop fronts, angled to the street
+      p.ch.root.position.set(p.side * (this.front - 0.8 - Math.random() * 0.6), 0.16, z);
+      p.ch.root.rotation.y = (p.side < 0 ? Math.PI / 2 : -Math.PI / 2) + (Math.random() - 0.5) * 1.2; return;
+    }
     p.ch.root.position.set(p.side * (ROAD_HALF + 0.9 + Math.random() * (this.sw - 1.8)), 0.16, z);
     p.ch.root.rotation.y = p.dir > 0 ? 0 : Math.PI;
   }
 
   update(playerZ, dt, camera, menu = false) {
     const limit = playerZ - AHEAD;
+    while (this.nextXing > limit - 30) { this.xings.push(this.nextXing); this.place('xing', 0, this.nextXing, 0, this.nextXing - 30); this.nextXing -= 120 + this.r() * 110; }
+    if (this.xings.length > 4 && this.xings[0] > playerZ + BEHIND + 30) this.xings.shift();
     for (const side of ['-1', '1']) {
       while (this.cursor[side] > limit) this.genBuilding(side);
       while (this.propCursor[side] > limit) this.genProps(side);
@@ -228,6 +267,7 @@ export class World {
     // pedestrians
     for (const p of this.peds) {
       if (dt) { p.ch.root.position.z += p.dir * p.speed * dt; p.an.update(dt, p.speed); }
+      else if (p.stand && !p.posed) { p.posed = true; for (let k = 0; k < 10; k++) p.an.update(0.1, 0); }
       const pz = p.ch.root.position.z;
       if (pz > playerZ + 15 || pz < playerZ - 260) this.placePed(p, playerZ - 120 - Math.random() * 120);
     }

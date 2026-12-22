@@ -112,8 +112,8 @@ export function asphaltTex(city) {
     }
     x.globalAlpha = 1;
     // edge lines
-    x.fillStyle = city === 'jerusalem' ? '#e9e6dc' : '#e0c341';
-    x.fillRect(6, 0, 8, H); x.fillRect(W - 14, 0, 8, H);
+    x.fillStyle = '#e9e6dc'; x.globalAlpha = 0.85;
+    x.fillRect(6, 0, 7, H); x.fillRect(W - 13, 0, 7, H); x.globalAlpha = 1;
     // manhole
     x.fillStyle = '#2b2b2b'; x.beginPath(); x.arc(W * 0.66, H * 0.72, 26, 0, Math.PI * 2); x.fill();
     x.strokeStyle = '#555'; x.lineWidth = 2; for (let r = 8; r < 26; r += 6) { x.beginPath(); x.arc(W * 0.66, H * 0.72, r, 0, Math.PI * 2); x.stroke(); }
@@ -125,7 +125,7 @@ export function sidewalkTex(city) {
   return memo('sidewalk' + city, () => {
     const [c, x] = makeCanvas(512, 512);
     const jer = city === 'jerusalem';
-    const cols = jer ? ['#cbbf9f', '#d6c9a8', '#c2b391', '#d0c4a6'] : ['#a9a7a2', '#b3b1ab', '#9f9d98', '#b9b6af'];
+    const cols = jer ? ['#bdb8ad', '#c8c2b6', '#b2aca0', '#c4beb2', '#aaa497'] : ['#a9a39c', '#b3aca4', '#9f9890', '#b9b2a8', '#9a8a82'];
     const tw = jer ? 64 : 48, th = jer ? 42 : 48;
     for (let yy = 0; yy < 512; yy += th) for (let xx = 0; xx < 512; xx += tw) {
       const off = ((yy / th) % 2) * tw / 2;
@@ -133,7 +133,7 @@ export function sidewalkTex(city) {
       x.fillRect((xx + off) % 512, yy, tw - 3, th - 3);
       if (xx + off + tw > 512) x.fillRect(0, yy, (xx + off + tw) % 512 - 3, th - 3);
     }
-    x.fillStyle = jer ? '#8a7c60' : '#6d6b66';
+    x.fillStyle = jer ? '#7d786e' : '#6d6b66';
     x.globalAlpha = 0.6;
     for (let yy = 0; yy < 512; yy += th) x.fillRect(0, yy - 2, 512, 3);
     x.globalAlpha = 1;
@@ -156,7 +156,7 @@ export function curbTex(city) {
 
 /* ---------------- facades ---------------- */
 const PLASTER = ['#ebe6da', '#e7dcc2', '#dcd8cf', '#ece0b8', '#e8d6c6', '#d7dbd6', '#efe9dd'];
-const STONE = ['#dccaa4', '#e3d3b2', '#d4bf96', '#e6d6b8', '#cdb48c', '#e0cba5'];
+const STONE = ['#e2d8c2', '#e8dfcb', '#d9ccb0', '#ece4d2', '#d3c4a6', '#e4d7bd', '#cfc2a8'];
 
 function drawWindow(x, wx, wy, ww, wh, opt) {
   // frame
@@ -283,7 +283,7 @@ export function stoneFacade(seed, W, floors, floorH) {
   });
 }
 function stoneBlocks(x, cw, ch, r, rowH = 14) {
-  x.fillStyle = '#b8a27c'; x.fillRect(0, 0, cw, ch);
+  x.fillStyle = '#b9ad94'; x.fillRect(0, 0, cw, ch);
   for (let yy = 0; yy < ch; yy += rowH) {
     let xx = -r() * 30;
     while (xx < cw) {
@@ -296,7 +296,10 @@ function stoneBlocks(x, cw, ch, r, rowH = 14) {
       xx += bw;
     }
   }
-  speckle(x, cw, ch, cw * ch / 25, ['#7a6544', '#fff6e0', '#a08860'], 1, 2, 0.2);
+  speckle(x, cw, ch, cw * ch / 25, ['#7a6c54', '#fffaf0', '#a09478'], 1, 2, 0.2);
+  // weathering streaks and soot near the bottom
+  for (let i = 0; i < cw / 18; i++) { const sx = r() * cw, sy = r() * ch * 0.8, g = x.createLinearGradient(0, sy, 0, sy + 80 + r() * 120); g.addColorStop(0, 'rgba(70,60,45,0.12)'); g.addColorStop(1, 'rgba(70,60,45,0)'); x.fillStyle = g; x.fillRect(sx, sy, 3 + r() * 8, 200); }
+  const gg = x.createLinearGradient(0, ch - 60, 0, ch); gg.addColorStop(0, 'rgba(50,45,40,0)'); gg.addColorStop(1, 'rgba(50,45,40,0.22)'); x.fillStyle = gg; x.fillRect(0, ch - 60, cw, 60);
 }
 export function stoneTex() {
   return memo('stone', () => { const [c, x] = makeCanvas(256, 256); stoneBlocks(x, 256, 256, rng(7)); return canvasTex(c, { repeat: true }); });
@@ -375,7 +378,7 @@ export function posterBoardTex(seed) {
     const r = rng(seed);
     const [c, x] = makeCanvas(512, 256);
     x.fillStyle = '#d8d2c2'; x.fillRect(0, 0, 512, 256);
-    const heads = ['קול קורא', 'הודעה חשובה', 'מזל טוב!', 'שיעור תורה', 'אסיפת עם', 'הכרזה', 'עצרת תפילה', 'גמ"ח חדש', 'אבדה', 'מבצע ענק', 'מודעה', 'לתשומת לב'];
+    const heads = ['קול קורא', 'הודעה חשובה', 'מזל טוב!', 'שיעור תורה', 'אסיפת עם', 'הכרזה', 'עצרת תפילה', 'גמ"ח חדש', 'אבדה', 'מבצע ענק', 'מודעה', 'לתשומת לב', 'גזירת הגיוס', 'זעקה גדולה', 'מודעה רבה', 'אזהרה!', 'ברוך דיין האמת', 'עצרת זעקה', 'בס"ד', 'יום תענית'];
     let xx = 4;
     while (xx < 508) {
       const pw = 70 + r() * 60, ph = 110 + r() * 120, py = 4 + r() * (252 - ph);
@@ -633,6 +636,50 @@ export function shelfTex() {
       x.fillStyle = '#6b4426'; x.fillRect(0, sy + 92, 512, 10);
       let sx = 4; while (sx < 508) { const bw = 10 + Math.random() * 12, bh = 60 + Math.random() * 28; x.fillStyle = pick(Math.random, ['#5e2a14', '#1e3f78', '#151515', '#1d5a38', '#6b1a1a', '#3a2a18']); x.fillRect(sx, sy + 92 - bh, bw, bh); x.fillStyle = 'rgba(230,190,90,0.8)'; x.fillRect(sx + 2, sy + 92 - bh + 10, bw - 4, 3); x.fillRect(sx + 2, sy + 92 - 16, bw - 4, 3); sx += bw + 1; }
     }
+    return canvasTex(c);
+  });
+}
+
+/* ---------------- Jerusalem light rail (Citadis) ---------------- */
+export function tramSideTex(flip = false) {
+  return memo('tramside' + flip, () => {
+    const [c, x] = makeCanvas(1024, 256); // 15m x 3m
+    const g0 = x.createLinearGradient(0, 0, 0, 256); g0.addColorStop(0, '#d9dcdf'); g0.addColorStop(0.5, '#b9bec3'); g0.addColorStop(1, '#8e9499');
+    x.fillStyle = g0; x.fillRect(0, 0, 1024, 256);
+    const g = x.createLinearGradient(0, 40, 0, 170); g.addColorStop(0, '#1a232a'); g.addColorStop(0.55, '#40576a'); g.addColorStop(1, '#141c22');
+    x.fillStyle = g; x.fillRect(0, 46, 1024, 118);
+    for (let i = 0; i < 9; i++) { x.fillStyle = '#7d858b'; x.fillRect(i * 114, 46, 5, 118); }
+    for (let i = 0; i < 10; i++) { if (Math.random() < 0.35) continue; x.fillStyle = 'rgba(8,8,8,0.6)'; const px = 40 + i * 100; x.beginPath(); x.arc(px, 110, 15, 0, Math.PI * 2); x.fill(); x.fillRect(px - 17, 122, 34, 40); }
+    for (const dx of flip ? [120, 520, 900] : [70, 450, 850]) { x.fillStyle = '#5c646a'; x.fillRect(dx, 40, 74, 216); x.fillStyle = '#2a3238'; x.fillRect(dx + 6, 46, 29, 200); x.fillRect(dx + 39, 46, 29, 200); x.fillStyle = '#0e5b9c'; x.fillRect(dx + 30, 200, 14, 14); }
+    x.fillStyle = '#3d4246'; x.fillRect(0, 230, 1024, 26);
+    x.fillStyle = '#b3121f'; x.fillRect(0, 176, 1024, 6);
+    x.fillStyle = '#0e3a78'; x.direction = 'rtl'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `400 26px ${FONT_SIGN}`;
+    x.fillText('הרכבת הקלה · ירושלים', 300, 205);
+    speckle(x, 1024, 256, 1500, ['#000', '#fff'], 1, 2, 0.06);
+    return canvasTex(c);
+  });
+}
+export function tramFrontTex() {
+  return memo('tramfront', () => {
+    const [c, x] = makeCanvas(256, 256);
+    x.fillStyle = '#c3c8cc'; x.fillRect(0, 0, 256, 256);
+    x.fillStyle = '#16181a'; x.fillRect(16, 8, 224, 26);
+    x.fillStyle = '#ffb21a'; x.direction = 'rtl'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `400 18px ${FONT_SIGN}`;
+    x.fillText('L1  הר הרצל', 128, 22);
+    const g = x.createLinearGradient(0, 40, 0, 170); g.addColorStop(0, '#0f171d'); g.addColorStop(1, '#46606f');
+    x.fillStyle = g; x.beginPath(); x.moveTo(20, 40); x.lineTo(236, 40); x.lineTo(226, 172); x.lineTo(30, 172); x.fill();
+    x.fillStyle = '#26292c'; x.fillRect(10, 176, 236, 70);
+    x.fillStyle = '#fffbe0'; x.beginPath(); x.arc(46, 196, 10, 0, Math.PI * 2); x.arc(210, 196, 10, 0, Math.PI * 2); x.fill();
+    x.fillStyle = '#d01a22'; x.beginPath(); x.arc(70, 198, 6, 0, Math.PI * 2); x.arc(186, 198, 6, 0, Math.PI * 2); x.fill();
+    x.fillStyle = '#eee'; x.font = `700 30px Arial`; x.fillText('53', 128, 222);
+    return canvasTex(c);
+  });
+}
+export function taxiSignTex() {
+  return memo('taxisign', () => {
+    const [c, x] = makeCanvas(256, 64);
+    x.fillStyle = '#ffd21a'; x.fillRect(0, 0, 256, 64);
+    x.fillStyle = '#111'; x.direction = 'rtl'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `400 40px ${FONT_SIGN}`; x.fillText('מונית', 128, 34);
     return canvasTex(c);
   });
 }

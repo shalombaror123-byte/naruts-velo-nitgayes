@@ -43,9 +43,11 @@ export class Game {
     t.barrierLow = PR.makeBarrierLow(); t.streetBarrier = PR.makeStreetBarrier(); t.overhead = PR.makeOverhead();
     t.roadworks = PR.makeRoadworks(); t.ramp = PR.makeRamp(t.bus.h, 5.6);
     t.protest0 = makeProtestGroup(3, 0); t.protest1 = makeProtestGroup(3, 1);
+    t.tram = PR.makeTram();
+    PR.addTaxiSign(t.car1);
     this.tpl = t;
     this.pedPool = [];
-    for (let i = 0; i < 4; i++) { const ch = randomPedestrian(); const an = new Animator(ch, { stride: 0.7 }); this.pedPool.push({ ch, an }); }
+    for (let i = 0; i < 4; i++) { const ch = randomPedestrian(); const an = new Animator(ch, { stride: 0.7 }); an.push = !!ch.stroller; this.pedPool.push({ ch, an }); }
   }
 
   setupBooks() {
@@ -215,7 +217,8 @@ export class Game {
         let zf = z;
         if (rnd() < 0.55) { this.addObs('ramp', l, zf); zf -= this.tpl.ramp.len; }
         const busCount = rnd() < 0.3 + progress * 0.3 ? 2 : 1;
-        for (let b = 0; b < busCount; b++) { this.addObs('bus', l, zf); zf -= this.tpl.bus.len + 0.4; }
+        const veh = this.city === 'jerusalem' && rnd() < 0.5 ? 'tram' : 'bus';
+        for (let b = 0; b < (veh === 'tram' ? 1 : busCount); b++) { this.addObs(veh, l, zf); zf -= this.tpl[veh].len + 0.4; }
       }
       used = n;
     } else if (roll < 0.28 && lv.moving > 0 && rnd() < lv.moving * 2.2) {
